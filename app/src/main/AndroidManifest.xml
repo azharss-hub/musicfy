@@ -5,9 +5,9 @@
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-
+ 
     <application
-        android:label="My Music"
+        android:label="Lumina"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -27,3 +27,4 @@
         </service>
     </application>
 </manifest>
+ 
