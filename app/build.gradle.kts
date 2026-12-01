@@ -3,17 +3,17 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-
+ 
 android {
     namespace = "com.example.music"
     compileSdk = 35
-
+ 
     defaultConfig {
         applicationId = "com.example.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
     }
     signingConfigs {
         getByName("debug") {
@@ -30,10 +30,11 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
-
+ 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
@@ -42,3 +43,4 @@ dependencies {
     implementation("com.google.guava:guava:33.3.1-android")
     implementation("androidx.palette:palette-ktx:1.0.0")
 }
+ 
