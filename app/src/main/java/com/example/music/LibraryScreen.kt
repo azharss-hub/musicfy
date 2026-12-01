@@ -51,7 +51,8 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
     BackHandler(enabled = tab == 2 && open != null) { openId = null }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(background).systemBarsPadding()) {
+                GlassBackground(cover, background)
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Text(
                 "Library",
                 color = Color.White,
@@ -116,8 +117,7 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
                     Modifier
                         .padding(12.dp)
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.12f), glass)
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), glass)
+                        .liquidGlass(glass)
                         .clickable { showPlayer = true }
                         .padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
