@@ -59,7 +59,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 controller?.let { updateTime(it) }
-                delay(500)
+                delay(200)
             }
         }
     }
