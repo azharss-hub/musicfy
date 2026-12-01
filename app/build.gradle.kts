@@ -12,8 +12,16 @@ android {
         applicationId = "com.example.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
+    }
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("music.keystore")
+            storePassword = "mymusic123"
+            keyAlias = "mymusic"
+            keyPassword = "mymusic123"
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
