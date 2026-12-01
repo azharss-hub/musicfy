@@ -20,7 +20,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = PlaylistStore(app)
+
     var songs by mutableStateOf<List<Song>>(emptyList())
+        private set
+    var favorites by mutableStateOf(store.loadFavorites())
+        private set
+    var playlists by mutableStateOf(store.loadPlaylists())
         private set
     var current by mutableStateOf<MediaItem?>(null)
         private set
@@ -78,9 +84,49 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun play(index: Int) {
+    fun favoriteSongs() = songs.filter { it.id in favorites }
+
+    fun songsIn(playlist: Playlist): List<Song> {
+        val byId = songs.associateBy { it.id }
+        return playlist.songIds.mapNotNull { byId[it] }
+    }
+
+    fun toggleFavorite(id: Long) {
+        favorites = if (id in favorites) favorites - id else favorites + id
+        store.saveFavorites(favorites)
+    }
+
+    fun createPlaylist(name: String, firstSong: Long? = null) {
+        val playlist = Playlist(System.currentTimeMillis(), name.trim(), listOfNotNull(firstSong))
+        savePlaylists(playlists + playlist)
+    }
+
+    fun addToPlaylist(playlistId: Long, songId: Long) {
+        savePlaylists(playlists.map {
+            if (it.id == playlistId && songId !in it.songIds) {
+                it.copy(songIds = it.songIds + songId)
+            } else it
+        })
+    }
+
+    fun removeFromPlaylist(playlistId: Long, songId: Long) {
+        savePlaylists(playlists.map {
+            if (it.id == playlistId) it.copy(songIds = it.songIds - songId) else it
+        })
+    }
+
+    fun deletePlaylist(playlistId: Long) {
+        savePlaylists(playlists.filter { it.id != playlistId })
+    }
+
+    private fun savePlaylists(updated: List<Playlist>) {
+        playlists = updated
+        store.savePlaylists(updated)
+    }
+
+    fun play(queue: List<Song>, index: Int) {
         val player = controller ?: return
-        val items = songs.map { song ->
+        val items = queue.map { song ->
             MediaItem.Builder()
                 .setMediaId(song.id.toString())
                 .setRequestMetadata(
@@ -94,6 +140,13 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         player.setMediaItems(items, index, 0L)
         player.prepare()
         player.play()
+    }
+
+    fun playShuffled(queue: List<Song>) {
+        val player = controller ?: return
+        if (queue.isEmpty()) return
+        player.shuffleModeEnabled = true
+        play(queue, queue.indices.random())
     }
 
     fun togglePlay() {
