@@ -1,18 +1,21 @@
 package com.example.music
-
+ 
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
-
+ 
 data class Song(
     val id: Long,
     val title: String,
     val artist: String,
+    val album: String,
+    val albumId: Long,
+    val track: Int,
     val uri: Uri,
     val fileName: String
 )
-
+ 
 object MusicLibrary {
     fun load(context: Context): List<Song> {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -20,6 +23,9 @@ object MusicLibrary {
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DISPLAY_NAME
         )
         val songs = mutableListOf<Song>()
@@ -36,11 +42,15 @@ object MusicLibrary {
                     id = id,
                     title = cursor.getString(1) ?: "Tanpa judul",
                     artist = cursor.getString(2) ?: "Tidak diketahui",
+                    album = cursor.getString(3) ?: "Tidak diketahui",
+                    albumId = cursor.getLong(4),
+                    track = cursor.getInt(5),
                     uri = ContentUris.withAppendedId(collection, id),
-                    fileName = cursor.getString(3) ?: ""
+                    fileName = cursor.getString(6) ?: ""
                 )
             }
         }
         return songs
     }
 }
+ 
