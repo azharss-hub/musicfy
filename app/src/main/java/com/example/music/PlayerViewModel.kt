@@ -2,6 +2,9 @@ package com.example.music
  
 import android.app.Application
 import android.content.ComponentName
+import android.net.Uri
+import android.os.Bundle
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -11,10 +14,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.example.music.ui.moved
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -25,7 +30,25 @@ data class QueueEntry(val index: Int, val item: MediaItem)
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val store = PlaylistStore(app)
  
-    var songs by mutableStateOf<List<Song>>(emptyList())
+    private val playback = PlaybackStore(app)
+ 
+    private var allSongs by mutableStateOf<List<Song>>(emptyList())
+    var selectedFolders by mutableStateOf(store.loadFolders())
+        private set
+    val songs by derivedStateOf {
+        if (selectedFolders.isEmpty()) allSongs
+        else allSongs.filter { it.folder in selectedFolders }
+    }
+    // Every folder that has music, with its number of songs.
+    val folders by derivedStateOf {
+        val counts = allSongs.groupingBy { it.folder }.eachCount()
+        (counts.keys + selectedFolders).sorted().map { it to (counts[it] ?: 0) }
+    }
+    var lockLyrics by mutableStateOf(store.loadFlag("lockLyrics", true))
+        private set
+    var keepScreenOn by mutableStateOf(store.loadFlag("keepScreenOn", false))
+        private set
+    var sleep by mutableLongStateOf(0L)
         private set
     var favorites by mutableStateOf(store.loadFavorites())
         private set
@@ -77,6 +100,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             while (true) {
                 controller?.let { updateTime(it) }
+                sleep = playback.sleep
                 delay(200)
             }
         }
@@ -112,7 +136,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
  
     fun loadSongs() {
         viewModelScope.launch {
-            songs = withContext(Dispatchers.IO) {
+            allSongs = withContext(Dispatchers.IO) {
                 MusicLibrary.load(getApplication<Application>())
             }
         }
@@ -150,7 +174,57 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
  
     fun deletePlaylist(playlistId: Long) {
+        playlists.find { it.id == playlistId }?.image?.let { File(it).delete() }
         savePlaylists(playlists.filter { it.id != playlistId })
+    }
+ 
+    fun setPlaylistImage(playlistId: Long, uri: Uri) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                savePlaylistImage(getApplication<Application>(), playlistId, uri)
+            } ?: return@launch
+            playlists.find { it.id == playlistId }?.image?.let { File(it).delete() }
+            savePlaylists(playlists.map {
+                if (it.id == playlistId) it.copy(image = path) else it
+            })
+        }
+    }
+ 
+    fun reorderPlaylist(playlistId: Long, from: Int, to: Int) {
+        val playlist = playlists.find { it.id == playlistId } ?: return
+        val visible = songsIn(playlist).map { it.id }
+        val hidden = playlist.songIds.filter { it !in visible }
+        val updated = visible.moved(from, to) + hidden
+        savePlaylists(playlists.map {
+            if (it.id == playlistId) it.copy(songIds = updated) else it
+        })
+    }
+ 
+    fun toggleFolder(folder: String) {
+        selectedFolders =
+            if (folder in selectedFolders) selectedFolders - folder else selectedFolders + folder
+        store.saveFolders(selectedFolders)
+    }
+ 
+    fun updateLockLyrics(value: Boolean) {
+        lockLyrics = value
+        store.saveFlag("lockLyrics", value)
+    }
+ 
+    fun updateKeepScreenOn(value: Boolean) {
+        keepScreenOn = value
+        store.saveFlag("keepScreenOn", value)
+    }
+ 
+    fun startSleep(minutes: Int) {
+        controller?.sendCustomCommand(
+            SessionCommand(SLEEP_COMMAND, Bundle.EMPTY),
+            Bundle().apply { putInt("minutes", minutes) }
+        )
+    }
+ 
+    fun moveInQueue(from: Int, to: Int) {
+        controller?.moveMediaItem(from, to)
     }
  
     private fun savePlaylists(updated: List<Playlist>) {
@@ -158,17 +232,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         store.savePlaylists(updated)
     }
  
-    private fun toMediaItem(song: Song) = MediaItem.Builder()
-        .setMediaId(song.id.toString())
-        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(song.uri).build())
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(song.title)
-                .setArtist(song.artist)
-                .setAlbumTitle(song.album)
-                .build()
-        )
-        .build()
+    private fun toMediaItem(song: Song) = buildMediaItem(
+        song.id.toString(), song.uri, song.title, song.artist, song.album
+    )
  
     fun play(list: List<Song>, index: Int) {
         val player = controller ?: return
