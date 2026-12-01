@@ -8,6 +8,7 @@
  
     <application
         android:label="Lumina"
+        android:icon="@drawable/ic_logo"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
