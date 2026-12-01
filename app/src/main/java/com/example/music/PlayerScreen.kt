@@ -1,5 +1,15 @@
 package com.example.music.ui
- 
+
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -90,6 +100,11 @@ fun PlayerScreen(
     var dragging by remember { mutableStateOf<Float?>(null) }
     var sleepDialog by remember { mutableStateOf(false) }
     if (mode == LYRICS) LockScreenEffect(viewModel.lockLyrics, viewModel.keepScreenOn)
+        var full by rememberSaveable { mutableStateOf(false) }
+    if (full) {
+        FullLyrics(viewModel, cover, background) { full = false }
+        return
+    }
     val max = viewModel.duration.toFloat().coerceAtLeast(1f)
     val shown = dragging ?: viewModel.position.toFloat().coerceIn(0f, max)
     val faded = Color.White.copy(alpha = 0.6f)
@@ -104,6 +119,9 @@ fun PlayerScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 PlayerButton(Icons.Rounded.KeyboardArrowDown, "Tutup", 32.dp, onClick = onClose)
                 Spacer(Modifier.weight(1f))
+                if (mode == LYRICS) {
+                    PlayerButton(Icons.Rounded.Fullscreen, "Layar penuh") { full = true }
+                }
                 PlayerButton(
                     Icons.Rounded.Bedtime,
                     "Sleep timer",
@@ -324,5 +342,52 @@ private fun QueueView(viewModel: PlayerViewModel) {
 private fun formatTime(millis: Long): String {
     val seconds = millis / 1000
     return "%d:%02d".format(seconds / 60, seconds % 60)
+}
+@Composable
+private fun FullLyrics(
+    viewModel: PlayerViewModel,
+    cover: Bitmap?,
+    background: Brush,
+    onClose: () -> Unit
+) {
+    var black by rememberSaveable { mutableStateOf(true) }
+    val activity = LocalContext.current as? Activity
+    val view = LocalView.current
+    BackHandler(onBack = onClose)
+    DisposableEffect(Unit) {
+        val bars = activity?.let { WindowCompat.getInsetsController(it.window, view) }
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        bars?.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            // Jangan reset saat layar sedang berputar.
+            if (activity?.isChangingConfigurations == false) {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                bars?.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) { detectTapGestures { } }
+    ) {
+        if (!black) GlassBackground(cover, background)
+        LyricsView(
+            viewModel,
+            Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 64.dp)
+        )
+        Row(
+            Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { black = !black }) {
+                Text(if (black) "Warna" else "Hitam", color = Color.White.copy(alpha = 0.6f))
+            }
+            PlayerButton(Icons.Rounded.Close, "Tutup", onClick = onClose)
+        }
+    }
 }
  
