@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,12 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -36,11 +37,13 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +88,8 @@ fun PlayerScreen(
     )
     var mode by rememberSaveable { mutableStateOf(COVER) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var sleepDialog by remember { mutableStateOf(false) }
+    if (mode == LYRICS) LockScreenEffect(viewModel.lockLyrics, viewModel.keepScreenOn)
     val max = viewModel.duration.toFloat().coerceAtLeast(1f)
     val shown = dragging ?: viewModel.position.toFloat().coerceIn(0f, max)
     val faded = Color.White.copy(alpha = 0.6f)
@@ -99,6 +104,11 @@ fun PlayerScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 PlayerButton(Icons.Rounded.KeyboardArrowDown, "Tutup", 32.dp, onClick = onClose)
                 Spacer(Modifier.weight(1f))
+                PlayerButton(
+                    Icons.Rounded.Bedtime,
+                    "Sleep timer",
+                    tint = if (viewModel.sleep != 0L) Color.White else off
+                ) { sleepDialog = true }
                 if (id != null) {
                     PlayerButton(
                         if (id in viewModel.favorites) Icons.Rounded.Favorite
@@ -205,6 +215,41 @@ fun PlayerScreen(
             Spacer(Modifier.height(20.dp))
         }
     }
+    if (sleepDialog) SleepDialog(viewModel) { sleepDialog = false }
+}
+ 
+@Composable
+private fun SleepDialog(viewModel: PlayerViewModel, onDismiss: () -> Unit) {
+    val left = (viewModel.sleep - System.currentTimeMillis()) / 60_000 + 1
+    val status = when {
+        viewModel.sleep == -1L -> "Berhenti di akhir lagu ini"
+        viewModel.sleep > 0L -> "Berhenti sekitar $left menit lagi"
+        else -> "Timer mati"
+    }
+    val options = listOf(
+        "15 menit" to 15,
+        "30 menit" to 30,
+        "45 menit" to 45,
+        "60 menit" to 60,
+        "Akhir lagu ini" to -1,
+        "Matikan timer" to 0
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sleep timer") },
+        text = {
+            Column {
+                Text(status)
+                options.forEach { (label, minutes) ->
+                    TextButton(onClick = {
+                        viewModel.startSleep(minutes)
+                        onDismiss()
+                    }) { Text(label) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } }
+    )
 }
  
 @Composable
@@ -222,48 +267,58 @@ private fun PlayerButton(
  
 @Composable
 private fun QueueView(viewModel: PlayerViewModel) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        itemsIndexed(viewModel.queue) { position, entry ->
-            Column {
-                if (position == 0) QueueHeader("Sedang diputar")
-                if (position == 1) QueueHeader("Berikutnya")
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.jumpTo(entry.index) }
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Artwork(
-                        rememberArtwork(songUri(entry.item.mediaId), 160),
-                        Modifier.size(46.dp)
+    // Dragging only makes sense when the queue plays in order.
+    val canMove = !viewModel.shuffle
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            if (canMove) "Antrean" else "Antrean (matikan acak untuk mengatur urutan)",
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+        ReorderList(
+            items = viewModel.queue,
+            keyOf = { it.index },
+            fixed = 1,
+            onMove = { from, to ->
+                viewModel.moveInQueue(viewModel.queue[from].index, viewModel.queue[to].index)
+            }
+        ) { entry, position, handle ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Color.White.copy(alpha = if (position == 0) 0.14f else 0f),
+                        RoundedCornerShape(12.dp)
                     )
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        SongText(
-                            entry.item.mediaMetadata.title?.toString() ?: "",
-                            entry.item.mediaMetadata.artist?.toString() ?: ""
-                        )
+                    .clickable { viewModel.jumpTo(entry.index) }
+                    .padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Artwork(rememberArtwork(songUri(entry.item.mediaId), 160), Modifier.size(46.dp))
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    SongText(
+                        entry.item.mediaMetadata.title?.toString() ?: "",
+                        entry.item.mediaMetadata.artist?.toString() ?: ""
+                    )
+                }
+                if (position > 0) {
+                    PlayerButton(Icons.Rounded.Close, "Hapus dari antrean", 20.dp) {
+                        viewModel.removeFromQueue(entry.index)
                     }
-                    if (position > 0) {
-                        PlayerButton(Icons.Rounded.Close, "Hapus dari antrean", 20.dp) {
-                            viewModel.removeFromQueue(entry.index)
-                        }
+                    if (canMove) {
+                        Icon(
+                            Icons.Rounded.DragHandle,
+                            "Geser",
+                            tint = Color.White,
+                            modifier = handle.size(40.dp).padding(8.dp)
+                        )
                     }
                 }
             }
         }
     }
-}
- 
-@Composable
-private fun QueueHeader(text: String) {
-    Text(
-        text,
-        color = Color.White,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(vertical = 8.dp)
-    )
 }
  
 private fun formatTime(millis: Long): String {
