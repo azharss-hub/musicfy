@@ -1,12 +1,14 @@
 package com.example.music.ui
-
+ 
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,8 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -41,9 +48,11 @@ import androidx.compose.ui.unit.sp
 import com.example.music.LyricLine
 import com.example.music.Lyrics
 import com.example.music.PlayerViewModel
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-
+ 
 @Composable
 fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
     val context = LocalContext.current
@@ -74,7 +83,8 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
             }
         }
     }
-
+ 
+    // Moves smoothly between the player's position updates.
     var now by remember { mutableLongStateOf(viewModel.position) }
     LaunchedEffect(viewModel.position, viewModel.isPlaying) {
         val base = viewModel.position
@@ -86,7 +96,7 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
             }
         }
     }
-
+ 
     Column(
         modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -103,44 +113,56 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
             )
         } else {
             val state = rememberLazyListState()
+            val dragged by state.interactionSource.collectIsDraggedAsState()
+            var browsing by remember { mutableStateOf(false) }
             val active by remember(list) {
                 derivedStateOf { list.indexOfLast { it.time <= now } }
             }
-            LaunchedEffect(list, active) {
-                state.animateScrollToItem(active.coerceAtLeast(0))
+            LaunchedEffect(dragged) {
+                if (dragged) {
+                    browsing = true
+                } else {
+                    delay(3000)
+                    browsing = false
+                }
+            }
+            LaunchedEffect(list, active, browsing) {
+                if (!browsing) state.animateScrollToItem(active.coerceAtLeast(0))
             }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
                 state = state,
-                contentPadding = PaddingValues(top = 80.dp, bottom = 240.dp)
+                contentPadding = PaddingValues(top = 60.dp, bottom = 240.dp)
             ) {
                 itemsIndexed(list) { index, line ->
-                    val color by animateColorAsState(
-                        Color.White.copy(alpha = if (index == active) 1f else 0.35f),
-                        label = "lyric"
+                    val isActive = index == active
+                    val radius by animateDpAsState(
+                        if (isActive || browsing) 0.dp else minOf(abs(index - active), 4).dp,
+                        label = "blur"
                     )
-                    val text = buildAnnotatedString {
-                        if (index == active && line.words.isNotEmpty()) {
-                            line.words.forEach { word ->
-                                val alpha = if (now >= word.time) 1f else 0.35f
-                                withStyle(SpanStyle(color = Color.White.copy(alpha = alpha))) {
-                                    append(word.text)
-                                }
-                            }
-                        } else {
-                            append(line.text.ifEmpty { "♪" })
-                        }
+                    val zoom by animateFloatAsState(if (isActive) 1f else 0.92f, label = "zoom")
+                    val alpha by animateFloatAsState(if (isActive) 1f else 0.4f, label = "alpha")
+                    val text = if (isActive && line.words.isNotEmpty()) {
+                        filledText(line, list.getOrNull(index + 1)?.time ?: Long.MAX_VALUE, now)
+                    } else {
+                        AnnotatedString(line.text.ifEmpty { "♪" })
                     }
                     Text(
                         text,
-                        color = color,
-                        fontSize = 26.sp,
-                        lineHeight = 34.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = alpha),
+                        fontSize = 28.sp,
+                        lineHeight = 36.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = zoom
+                                scaleY = zoom
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                            }
+                            .blur(radius, BlurredEdgeTreatment.Unbounded)
                             .clickable { viewModel.seekTo(line.time.coerceAtLeast(0L)) }
-                            .padding(vertical = 10.dp)
+                            .padding(vertical = 12.dp)
                     )
                 }
             }
@@ -153,3 +175,18 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
         }
     }
 }
+ 
+// Lights up each word from left to right while it is being sung.
+private fun filledText(line: LyricLine, nextLine: Long, now: Long) = buildAnnotatedString {
+    line.words.forEachIndexed { i, word ->
+        val end = line.words.getOrNull(i + 1)?.time ?: minOf(nextLine, word.time + 900)
+        val length = (end - word.time).coerceAtLeast(1L)
+        val progress = ((now - word.time).toFloat() / length).coerceIn(0f, 1f)
+        val filled = progress * word.text.length
+        word.text.forEachIndexed { c, char ->
+            val alpha = 0.35f + 0.65f * (filled - c).coerceIn(0f, 1f)
+            withStyle(SpanStyle(color = Color.White.copy(alpha = alpha))) { append(char) }
+        }
+    }
+}
+ 
