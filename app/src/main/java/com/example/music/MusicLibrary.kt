@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import java.io.File
  
 data class Song(
     val id: Long,
@@ -13,7 +14,8 @@ data class Song(
     val albumId: Long,
     val track: Int,
     val uri: Uri,
-    val fileName: String
+    val fileName: String,
+    val folder: String
 )
  
 object MusicLibrary {
@@ -26,7 +28,8 @@ object MusicLibrary {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.TRACK,
-            MediaStore.Audio.Media.DISPLAY_NAME
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.DATA
         )
         val songs = mutableListOf<Song>()
         context.contentResolver.query(
@@ -46,7 +49,8 @@ object MusicLibrary {
                     albumId = cursor.getLong(4),
                     track = cursor.getInt(5),
                     uri = ContentUris.withAppendedId(collection, id),
-                    fileName = cursor.getString(6) ?: ""
+                    fileName = cursor.getString(6) ?: "",
+                    folder = File(cursor.getString(7) ?: "").parent ?: ""
                 )
             }
         }
