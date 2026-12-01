@@ -1,28 +1,47 @@
 package com.example.music.ui
-
+ 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,74 +52,145 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.music.PlayerViewModel
 import com.example.music.Song
-
+ 
+private val tabs = listOf("Lagu", "Album", "Artis", "Favorit", "Playlist")
+ 
 @Composable
 fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission: () -> Unit) {
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(0) }
-    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     var menuSong by remember { mutableStateOf<Song?>(null) }
-    val open = viewModel.playlists.find { it.id == openId }
+    val openPlaylist =
+        if (tab == 4) viewModel.playlists.find { it.id.toString() == openKey } else null
     val cover = rememberArtwork(viewModel.current?.let { songUri(it.mediaId) }, 800)
     val background = rememberCoverBrush(cover)
-
-    BackHandler(enabled = tab == 2 && open != null) { openId = null }
-
+    val onMore: (Song) -> Unit = { menuSong = it }
+ 
+    BackHandler(enabled = openKey != null) { openKey = null }
+    BackHandler(enabled = query.isNotEmpty()) { query = "" }
+ 
     Box(Modifier.fillMaxSize()) {
-                GlassBackground(cover, background)
+        GlassBackground(cover, background)
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Text(
-                "Library",
+                "Lumina",
                 color = Color.White,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(20.dp)
+                modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 12.dp)
             )
-            Row(Modifier.padding(horizontal = 12.dp)) {
-                listOf("Lagu", "Favorit", "Playlist").forEachIndexed { index, label ->
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Cari lagu, artis, album") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, "Hapus pencarian")
+                        }
+                    }
+                },
+                singleLine = true,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .liquidGlass(RoundedCornerShape(24.dp))
+            )
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                tabs.forEachIndexed { index, label ->
+                    val shape = RoundedCornerShape(20.dp)
                     TextButton(
-                        onClick = { tab = index },
-                        modifier = Modifier.padding(end = 6.dp).background(
-                            Color.White.copy(alpha = if (tab == index) 0.18f else 0f),
-                            RoundedCornerShape(20.dp)
-                        )
+                        onClick = {
+                            tab = index
+                            openKey = null
+                            query = ""
+                        },
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .then(if (tab == index) Modifier.liquidGlass(shape) else Modifier)
                     ) { Text(label, color = Color.White) }
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val key = openKey
                 when {
                     !granted -> Button(onClick = onAskPermission) { Text("Izinkan akses musik") }
-                    tab == 0 -> SongList(viewModel, viewModel.songs, "Belum ada lagu") { menuSong = it }
-                    tab == 1 -> SongList(viewModel, viewModel.favoriteSongs(), "Belum ada favorit") {
-                        menuSong = it
-                    }
-                    open == null -> PlaylistList(viewModel) { openId = it }
-                    else -> Column(Modifier.fillMaxSize()) {
-                        var confirmDelete by remember { mutableStateOf(false) }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { openId = null }) {
-                                Text("‹", color = Color.White, fontSize = 28.sp)
-                            }
-                            Text(open.name, color = Color.White, fontSize = 22.sp, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { confirmDelete = true }) {
-                                Text("Hapus", color = Color.White)
-                            }
+                    query.isNotBlank() -> {
+                        val term = query.trim()
+                        val found = viewModel.songs.filter {
+                            it.title.contains(term, ignoreCase = true) ||
+                                it.artist.contains(term, ignoreCase = true) ||
+                                it.album.contains(term, ignoreCase = true)
                         }
-                        SongList(viewModel, viewModel.songsIn(open), "Playlist masih kosong") {
-                            menuSong = it
+                        SongList(viewModel, found, "Tidak ketemu", onMore)
+                    }
+                    tab == 0 -> SongList(viewModel, viewModel.songs, "Belum ada lagu", onMore)
+                    tab == 1 && key == null -> AlbumGrid(viewModel) { openKey = it }
+                    tab == 1 -> {
+                        val list = viewModel.songs
+                            .filter { it.albumId.toString() == key }
+                            .sortedBy { it.track }
+                        Detail(list.firstOrNull()?.album ?: "Album", { openKey = null }) {
+                            SongList(viewModel, list, "Album kosong", onMore)
+                        }
+                    }
+                    tab == 2 && key == null -> ArtistList(viewModel) { openKey = it }
+                    tab == 2 -> Detail(key ?: "", { openKey = null }) {
+                        SongList(
+                            viewModel,
+                            viewModel.songs.filter { it.artist == key },
+                            "Belum ada lagu",
+                            onMore
+                        )
+                    }
+                    tab == 3 -> SongList(
+                        viewModel, viewModel.favoriteSongs(), "Belum ada favorit", onMore
+                    )
+                    openPlaylist == null -> PlaylistList(viewModel) { openKey = it }
+                    else -> {
+                        var confirmDelete by remember { mutableStateOf(false) }
+                        Detail(
+                            openPlaylist.name,
+                            { openKey = null },
+                            action = {
+                                IconButton(onClick = { confirmDelete = true }) {
+                                    Icon(Icons.Rounded.Delete, "Hapus playlist", tint = Color.White)
+                                }
+                            }
+                        ) {
+                            SongList(
+                                viewModel,
+                                viewModel.songsIn(openPlaylist),
+                                "Playlist masih kosong",
+                                onMore
+                            )
                         }
                         if (confirmDelete) {
                             AlertDialog(
                                 onDismissRequest = { confirmDelete = false },
-                                title = { Text("Hapus ${open.name}?") },
+                                title = { Text("Hapus ${openPlaylist.name}?") },
                                 confirmButton = {
                                     TextButton(onClick = {
-                                        viewModel.deletePlaylist(open.id)
-                                        openId = null
+                                        viewModel.deletePlaylist(openPlaylist.id)
+                                        openKey = null
                                     }) { Text("Hapus") }
                                 },
                                 dismissButton = {
@@ -112,14 +202,13 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
                 }
             }
             viewModel.current?.let { item ->
-                val glass = RoundedCornerShape(24.dp)
                 Row(
                     Modifier
                         .padding(12.dp)
                         .fillMaxWidth()
-                        .liquidGlass(glass)
+                        .liquidGlass(RoundedCornerShape(24.dp))
                         .clickable { showPlayer = true }
-                        .padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
+                        .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Artwork(cover, Modifier.size(44.dp), corner = 12.dp)
@@ -129,11 +218,21 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
                             item.mediaMetadata.artist?.toString() ?: ""
                         )
                     }
-                    TextButton(onClick = viewModel::togglePlay) {
-                        Text(if (viewModel.isPlaying) "⏸" else "▶", color = Color.White, fontSize = 22.sp)
+                    IconButton(onClick = viewModel::togglePlay) {
+                        Icon(
+                            if (viewModel.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            "Putar atau jeda",
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
+                        )
                     }
-                    TextButton(onClick = viewModel::next) {
-                        Text("⏭", color = Color.White, fontSize = 20.sp)
+                    IconButton(onClick = viewModel::next) {
+                        Icon(
+                            Icons.Rounded.SkipNext,
+                            "Berikutnya",
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
+                        )
                     }
                 }
             }
@@ -143,52 +242,117 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
             enter = slideInVertically { it },
             exit = slideOutVertically { it }
         ) {
-            Box(Modifier.fillMaxSize()) {
-                PlayerScreen(viewModel, cover, background, onClose = { showPlayer = false })
-                viewModel.current?.mediaId?.toLongOrNull()?.let { id ->
-                    Row(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(end = 12.dp)) {
-                        TextButton(onClick = { viewModel.toggleFavorite(id) }) {
-                            Text(
-                                if (id in viewModel.favorites) "♥" else "♡",
-                                color = Color.White,
-                                fontSize = 26.sp
-                            )
-                        }
-                        TextButton(onClick = { menuSong = viewModel.songs.find { it.id == id } }) {
-                            Text("＋", color = Color.White, fontSize = 26.sp)
-                        }
-                    }
-                }
-            }
+            PlayerScreen(viewModel, cover, background, onMore, onClose = { showPlayer = false })
         }
         menuSong?.let { song ->
             SongMenu(
                 viewModel,
                 song,
-                playlist = if (tab == 2 && !showPlayer) open else null,
+                playlist = if (!showPlayer && query.isBlank()) openPlaylist else null,
                 onDismiss = { menuSong = null }
             )
         }
     }
 }
-
+ 
 @Composable
-private fun PlaylistList(viewModel: PlayerViewModel, onOpen: (Long) -> Unit) {
+private fun Detail(
+    title: String,
+    onBack: () -> Unit,
+    action: @Composable () -> Unit = {},
+    content: @Composable () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Rounded.ArrowBackIosNew, "Kembali", tint = Color.White)
+            }
+            Text(
+                title,
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            action()
+        }
+        content()
+    }
+}
+ 
+@Composable
+private fun AlbumGrid(viewModel: PlayerViewModel, onOpen: (String) -> Unit) {
+    val albums = remember(viewModel.songs) {
+        viewModel.songs.groupBy { it.albumId }.values
+            .sortedBy { it.first().album.lowercase() }
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        items(albums, key = { it.first().albumId }) { list ->
+            val first = list.first()
+            Column(Modifier.clickable { onOpen(first.albumId.toString()) }) {
+                Artwork(
+                    rememberArtwork(first.uri, 400),
+                    Modifier.fillMaxWidth().aspectRatio(1f),
+                    corner = 16.dp
+                )
+                SongText(first.album, first.artist)
+            }
+        }
+    }
+}
+ 
+@Composable
+private fun ArtistList(viewModel: PlayerViewModel, onOpen: (String) -> Unit) {
+    val artists = remember(viewModel.songs) {
+        viewModel.songs.groupBy { it.artist }.toList().sortedBy { it.first.lowercase() }
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(artists, key = { it.first }) { (artist, list) ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(artist) }
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Artwork(rememberArtwork(list.first().uri, 160), Modifier.size(56.dp), corner = 28.dp)
+                Column(Modifier.padding(start = 14.dp)) {
+                    SongText(artist, "${list.size} lagu")
+                }
+            }
+        }
+    }
+}
+ 
+@Composable
+private fun PlaylistList(viewModel: PlayerViewModel, onOpen: (String) -> Unit) {
     var creating by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-
+ 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            TextButton(
-                onClick = { creating = true },
-                modifier = Modifier.padding(horizontal = 12.dp)
-            ) { Text("＋  Playlist baru", color = Color.White, fontSize = 16.sp) }
+            GlassButton(
+                Icons.Rounded.Add,
+                "Playlist baru",
+                Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            ) { creating = true }
         }
         items(viewModel.playlists, key = { it.id }) { playlist ->
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { onOpen(playlist.id) }
+                    .clickable { onOpen(playlist.id.toString()) }
                     .padding(horizontal = 24.dp, vertical = 14.dp)
             ) {
                 SongText(playlist.name, "${playlist.songIds.size} lagu")
@@ -221,3 +385,4 @@ private fun PlaylistList(viewModel: PlayerViewModel, onOpen: (Long) -> Unit) {
         )
     }
 }
+ 
