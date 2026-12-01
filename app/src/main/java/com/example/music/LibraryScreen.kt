@@ -1,6 +1,11 @@
 package com.example.music.ui
  
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -28,10 +33,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +55,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,7 +67,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.music.PlayerViewModel
+import com.example.music.Playlist
 import com.example.music.Song
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
  
 private val tabs = listOf("Lagu", "Album", "Artis", "Favorit", "Playlist")
  
@@ -66,26 +80,45 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
     var tab by rememberSaveable { mutableStateOf(0) }
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var arranging by remember { mutableStateOf(false) }
     var menuSong by remember { mutableStateOf<Song?>(null) }
     val openPlaylist =
         if (tab == 4) viewModel.playlists.find { it.id.toString() == openKey } else null
     val cover = rememberArtwork(viewModel.current?.let { songUri(it.mediaId) }, 800)
     val background = rememberCoverBrush(cover)
     val onMore: (Song) -> Unit = { menuSong = it }
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val target = openKey?.toLongOrNull()
+        if (uri != null && target != null) viewModel.setPlaylistImage(target, uri)
+    }
  
-    BackHandler(enabled = openKey != null) { openKey = null }
+    BackHandler(enabled = openKey != null) {
+        openKey = null
+        arranging = false
+    }
     BackHandler(enabled = query.isNotEmpty()) { query = "" }
  
     Box(Modifier.fillMaxSize()) {
         GlassBackground(cover, background)
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            Text(
-                "Lumina",
-                color = Color.White,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 12.dp)
-            )
+            Row(
+                Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Lumina",
+                    color = Color.White,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(Icons.Rounded.Settings, "Setelan", tint = Color.White)
+                }
+            }
             TextField(
                 value = query,
                 onValueChange = { query = it },
@@ -122,6 +155,7 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
                             tab = index
                             openKey = null
                             query = ""
+                            arranging = false
                         },
                         modifier = Modifier
                             .padding(end = 6.dp)
@@ -169,19 +203,44 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
                         var confirmDelete by remember { mutableStateOf(false) }
                         Detail(
                             openPlaylist.name,
-                            { openKey = null },
+                            {
+                                openKey = null
+                                arranging = false
+                            },
                             action = {
+                                IconButton(onClick = {
+                                    imagePicker.launch(
+                                        PickVisualMediaRequest(
+                                            ActivityResultContracts.PickVisualMedia.ImageOnly
+                                        )
+                                    )
+                                }) {
+                                    Icon(Icons.Rounded.Image, "Ganti gambar", tint = Color.White)
+                                }
+                                IconButton(onClick = { arranging = !arranging }) {
+                                    Icon(
+                                        if (arranging) Icons.Rounded.Check
+                                        else Icons.Rounded.SwapVert,
+                                        "Atur urutan",
+                                        tint = Color.White
+                                    )
+                                }
                                 IconButton(onClick = { confirmDelete = true }) {
                                     Icon(Icons.Rounded.Delete, "Hapus playlist", tint = Color.White)
                                 }
                             }
                         ) {
-                            SongList(
-                                viewModel,
-                                viewModel.songsIn(openPlaylist),
-                                "Playlist masih kosong",
-                                onMore
-                            )
+                            val list = viewModel.songsIn(openPlaylist)
+                            if (arranging) {
+                                ArrangeList(viewModel, openPlaylist.id, list)
+                            } else {
+                                PlaylistCover(
+                                    viewModel,
+                                    openPlaylist,
+                                    Modifier.padding(start = 20.dp, bottom = 4.dp).size(140.dp)
+                                )
+                                SongList(viewModel, list, "Playlist masih kosong", onMore)
+                            }
                         }
                         if (confirmDelete) {
                             AlertDialog(
@@ -236,6 +295,9 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
                     }
                 }
             }
+        }
+        if (showSettings) {
+            SettingsScreen(viewModel, background, onClose = { showSettings = false })
         }
         AnimatedVisibility(
             visible = showPlayer && viewModel.current != null,
@@ -349,13 +411,17 @@ private fun PlaylistList(viewModel: PlayerViewModel, onOpen: (String) -> Unit) {
             ) { creating = true }
         }
         items(viewModel.playlists, key = { it.id }) { playlist ->
-            Column(
+            Row(
                 Modifier
                     .fillMaxWidth()
                     .clickable { onOpen(playlist.id.toString()) }
-                    .padding(horizontal = 24.dp, vertical = 14.dp)
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                SongText(playlist.name, "${playlist.songIds.size} lagu")
+                PlaylistCover(viewModel, playlist, Modifier.size(60.dp))
+                Column(Modifier.padding(start = 14.dp)) {
+                    SongText(playlist.name, "${playlist.songIds.size} lagu")
+                }
             }
         }
     }
@@ -384,5 +450,46 @@ private fun PlaylistList(viewModel: PlayerViewModel, onOpen: (String) -> Unit) {
             dismissButton = { TextButton(onClick = { creating = false }) { Text("Batal") } }
         )
     }
+}
+ 
+// The custom picture if there is one, otherwise the first song's cover.
+@Composable
+private fun PlaylistCover(viewModel: PlayerViewModel, playlist: Playlist, modifier: Modifier) {
+    val custom = rememberImageFile(playlist.image)
+    val first = rememberArtwork(viewModel.songsIn(playlist).firstOrNull()?.uri, 400)
+    Artwork(if (playlist.image != null) custom else first, modifier, corner = 14.dp)
+}
+ 
+@Composable
+private fun ArrangeList(viewModel: PlayerViewModel, playlistId: Long, songs: List<Song>) {
+    ReorderList(
+        items = songs,
+        keyOf = { it.id },
+        onMove = { from, to -> viewModel.reorderPlaylist(playlistId, from, to) }
+    ) { song, _, handle ->
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Artwork(rememberArtwork(song.uri, 160), Modifier.size(48.dp))
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                SongText(song.title, song.artist)
+            }
+            Icon(
+                Icons.Rounded.DragHandle,
+                "Geser",
+                tint = Color.White,
+                modifier = handle.size(44.dp).padding(10.dp)
+            )
+        }
+    }
+}
+ 
+@Composable
+private fun rememberImageFile(path: String?): Bitmap? {
+    val bitmap by produceState<Bitmap?>(null, path) {
+        value = withContext(Dispatchers.IO) { path?.let { BitmapFactory.decodeFile(it) } }
+    }
+    return bitmap
 }
  
