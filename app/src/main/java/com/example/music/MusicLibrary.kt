@@ -15,7 +15,8 @@ data class Song(
     val track: Int,
     val uri: Uri,
     val fileName: String,
-    val folder: String
+    val folder: String,
+    val added: Long = 0L
 )
  
 object MusicLibrary {
@@ -29,7 +30,8 @@ object MusicLibrary {
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DISPLAY_NAME,
-            MediaStore.Audio.Media.DATA
+            MediaStore.Audio.Media.DATA,
+            MediaStore.Audio.Media.DATE_ADDED
         )
         val songs = mutableListOf<Song>()
         context.contentResolver.query(
@@ -50,7 +52,8 @@ object MusicLibrary {
                     track = cursor.getInt(5),
                     uri = ContentUris.withAppendedId(collection, id),
                     fileName = cursor.getString(6) ?: "",
-                    folder = File(cursor.getString(7) ?: "").parent ?: ""
+                    folder = File(cursor.getString(7) ?: "").parent ?: "",
+                    added = cursor.getLong(8)
                 )
             }
         }
