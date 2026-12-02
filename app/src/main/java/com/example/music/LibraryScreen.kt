@@ -1,5 +1,6 @@
 package com.example.music.ui
- 
+
+import androidx.compose.runtime.CompositionLocalProvider
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
@@ -76,6 +77,14 @@ private val tabs = listOf("Lagu", "Album", "Artis", "Favorit", "Playlist")
  
 @Composable
 fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission: () -> Unit) {
+    val settings = viewModel.settings
+    CompositionLocalProvider(LocalLook provides Look(settings.theme, settings.glass)) {
+        LibraryContent(viewModel, granted, onAskPermission)
+    }
+}
+
+@Composable
+private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPermission: () -> Unit) {
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
