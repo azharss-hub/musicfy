@@ -102,6 +102,7 @@ fun PlayerScreen(
     var dragging by remember { mutableStateOf<Float?>(null) }
     var sleepDialog by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var offsetDialog by remember { mutableStateOf(false) }
     if (mode == LYRICS) LockScreenEffect(viewModel.lockLyrics, viewModel.keepScreenOn)
     if (full) {
         FullLyrics(viewModel, cover, background) { full = false }
@@ -217,6 +218,13 @@ fun PlayerScreen(
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
                             text = { Text("Layar penuh lirik") },
+                            DropdownMenuItem(
+                            text = { Text("Geser waktu lirik") },
+                            onClick = {
+                                menu = false
+                                offsetDialog = true
+                            }
+                        )
                             onClick = {
                                 menu = false
                                 mode = LYRICS
@@ -253,6 +261,7 @@ fun PlayerScreen(
         }
     }
     if (sleepDialog) SleepDialog(viewModel) { sleepDialog = false }
+    if (offsetDialog && id != null) OffsetDialog(viewModel, id) { offsetDialog = false }
 }
 
 // Thin bar that gets slightly thicker while dragging, like Apple Music.
