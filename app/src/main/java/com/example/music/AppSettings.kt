@@ -85,16 +85,16 @@ class AppSettings(context: Context) {
         lyricPrefs.edit().putString("folder", value).apply()
     }
 
-    private fun setHidden(value: Set<Long>) {
+    private fun saveHidden(value: Set<Long>) {
         hidden = value
         prefs.edit().putStringSet("hidden", value.map { it.toString() }.toSet()).apply()
     }
 
-    fun hide(id: Long) = setHidden(hidden + id)
+    fun hide(id: Long) = saveHidden(hidden + id)
 
-    fun show(id: Long) = setHidden(hidden - id)
+    fun show(id: Long) = saveHidden(hidden - id)
 
-    private fun setOffsets(value: Map<Long, Long>) {
+    private fun saveOffsets(value: Map<Long, Long>) {
         offsets = value
         val json = JSONObject()
         value.forEach { (id, ms) -> json.put(id.toString(), ms) }
@@ -103,7 +103,7 @@ class AppSettings(context: Context) {
 
     fun updateOffset(id: Long, ms: Long) {
         val clamped = ms.coerceIn(-30_000L, 30_000L)
-        setOffsets(if (clamped == 0L) offsets - id else offsets + (id to clamped))
+        saveOffsets(if (clamped == 0L) offsets - id else offsets + (id to clamped))
     }
 
     // Appearance and lyrics display only. Songs, playlists and folders stay.
@@ -135,11 +135,11 @@ class AppSettings(context: Context) {
         updateWordSync(json.optBoolean("wordSync", true))
         updateSort(json.optInt("sort", 0))
         val ids = json.optJSONArray("hidden")
-        setHidden(
+        saveHidden(
             if (ids == null) emptySet() else List(ids.length()) { ids.getLong(it) }.toSet()
         )
         val shifts = json.optJSONObject("offsets")
-        setOffsets(
+        saveOffsets(
             if (shifts == null) emptyMap() else shifts.keys().asSequence()
                 .mapNotNull { key -> key.toLongOrNull()?.let { it to shifts.getLong(key) } }
                 .toMap()
