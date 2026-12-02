@@ -1,5 +1,6 @@
 package com.example.music.ui
 
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.heightIn
@@ -177,6 +178,9 @@ fun SongMenu(
                     if (favorite) "Hapus dari favorit" else "Tambah ke favorit"
                 ) { done { viewModel.toggleFavorite(song.id) } }
                 if (playlist != null) {
+                MenuRow(Icons.Rounded.VisibilityOff, "Sembunyikan lagu") {
+                    done { viewModel.hideSong(song.id) }
+                }
                     MenuRow(Icons.Rounded.Delete, "Hapus dari ${playlist.name}") {
                         done { viewModel.removeFromPlaylist(playlist.id, song.id) }
                     }
