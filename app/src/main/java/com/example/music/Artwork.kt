@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    fun clearArtworkCache() = cache.evictAll()
     override fun sizeOf(key: String, value: Bitmap) = value.byteCount
 }
 
