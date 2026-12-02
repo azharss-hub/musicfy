@@ -1,14 +1,6 @@
 package com.example.music.ui
-
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import android.content.Context
-import android.content.Intent
+ 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
@@ -22,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -37,7 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -60,21 +55,18 @@ import kotlinx.coroutines.withContext
 @Composable
 fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("lyrics", Context.MODE_PRIVATE) }
-    var folder by remember { mutableStateOf(prefs.getString("folder", null)) }
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(
-                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-            prefs.edit().putString("folder", uri.toString()).apply()
-            folder = uri.toString()
-        }
-    }
+    val settings = viewModel.settings
+    val folder = settings.lyricsFolder
+    val glass = LocalLook.current.glass
     val id = viewModel.current?.mediaId?.toLongOrNull()
-    val song = viewModel.songs.find { it.id == id }
+    val song = viewModel.songById(id)
+    val shift = id?.let { settings.offsets[it] } ?: 0L
+    val size = when (settings.lyricSize) {
+        0 -> 22f
+        2 -> 34f
+        else -> 28f
+    }
+ 
     val lines by produceState<List<LyricLine>?>(null, song, folder) {
         value = null
         val tree = folder
@@ -100,6 +92,7 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
             }
         }
     }
+    val clock = now + shift
  
     Column(
         modifier,
@@ -111,7 +104,7 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
             Text("Memuat lirik…", color = Color.White)
         } else if (list.isEmpty()) {
             Text(
-                if (folder == null) "Pilih folder berisi file .lrc" else "Lirik tidak ditemukan",
+                if (folder == null) "Atur folder lirik di Setelan" else "Lirik tidak ditemukan",
                 color = Color.White,
                 textAlign = TextAlign.Center
             )
@@ -119,8 +112,8 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
             val state = rememberLazyListState()
             val dragged by state.interactionSource.collectIsDraggedAsState()
             var browsing by remember { mutableStateOf(false) }
-            val active by remember(list) {
-                derivedStateOf { list.indexOfLast { it.time <= now } }
+            val active by remember(list, shift) {
+                derivedStateOf { list.indexOfLast { it.time <= now + shift } }
             }
             LaunchedEffect(dragged) {
                 if (dragged) {
@@ -133,7 +126,7 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
             LaunchedEffect(list, active, browsing) {
                 if (!browsing) state.animateScrollToItem(active.coerceAtLeast(0))
             }
-                       LazyColumn(
+            LazyColumn(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -155,21 +148,22 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
                 itemsIndexed(list) { index, line ->
                     val isActive = index == active
                     val radius by animateDpAsState(
-                        if (isActive || browsing) 0.dp else minOf(abs(index - active), 4).dp,
+                        if (isActive || browsing) 0.dp
+                        else (minOf(abs(index - active), 4) * glass).dp,
                         label = "blur"
                     )
                     val zoom by animateFloatAsState(if (isActive) 1f else 0.92f, label = "zoom")
                     val alpha by animateFloatAsState(if (isActive) 1f else 0.4f, label = "alpha")
-                    val text = if (isActive && line.words.isNotEmpty()) {
-                        filledText(line, list.getOrNull(index + 1)?.time ?: Long.MAX_VALUE, now)
+                    val text = if (isActive && settings.wordSync && line.words.isNotEmpty()) {
+                        filledText(line, list.getOrNull(index + 1)?.time ?: Long.MAX_VALUE, clock)
                     } else {
                         AnnotatedString(line.text.ifEmpty { "♪" })
                     }
                     Text(
                         text,
                         color = Color.White.copy(alpha = alpha),
-                        fontSize = 28.sp,
-                        lineHeight = 36.sp,
+                        fontSize = size.sp,
+                        lineHeight = (size * 1.3f).sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -179,15 +173,12 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                             }
                             .blur(radius, BlurredEdgeTreatment.Unbounded)
-                            .clickable { viewModel.seekTo(line.time.coerceAtLeast(0L)) }
+                            .clickable {
+                                viewModel.seekTo((line.time - shift).coerceAtLeast(0L))
+                            }
                             .padding(vertical = 12.dp)
                     )
                 }
-            }
-        }
-         if (folder == null) {
-            TextButton(onClick = { picker.launch(null) }) {
-                Text("Pilih folder lirik", color = Color.White.copy(alpha = 0.7f))
             }
         }
     }
