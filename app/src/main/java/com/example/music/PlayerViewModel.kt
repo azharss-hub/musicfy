@@ -19,7 +19,10 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.example.music.ui.moved
+import com.example.music.ui.clearArtworkCache
 import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -35,10 +38,22 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var allSongs by mutableStateOf<List<Song>>(emptyList())
     var selectedFolders by mutableStateOf(store.loadFolders())
         private set
+    val settings = AppSettings(app)
+    var notice by mutableStateOf<String?>(null)
+        private set
     val songs by derivedStateOf {
-        if (selectedFolders.isEmpty()) allSongs
-        else allSongs.filter { it.folder in selectedFolders }
+        val hidden = settings.hidden
+        val shown = allSongs.filter {
+            it.id !in hidden && (selectedFolders.isEmpty() || it.folder in selectedFolders)
+        }
+        when (settings.sort) {
+            1 -> shown.sortedBy { it.artist.lowercase() }
+            2 -> shown.sortedByDescending { it.added }
+            else -> shown
+        }
     }
+    val totalSongs: Int get() = allSongs.size
+    val hiddenSongs: List<Song> get() = allSongs.filter { it.id in settings.hidden }
     // Every folder that has music, with its number of songs.
     val folders by derivedStateOf {
         val counts = allSongs.groupingBy { it.folder }.eachCount()
@@ -134,11 +149,108 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         return result
     }
  
-    fun loadSongs() {
+    fun loadSongs(announce: Boolean = false) {
         viewModelScope.launch {
             allSongs = withContext(Dispatchers.IO) {
                 MusicLibrary.load(getApplication<Application>())
             }
+            if (announce) notice = "Ditemukan ${allSongs.size} lagu"
+        }
+    }
+ 
+    fun songById(id: Long?): Song? = allSongs.find { it.id == id }
+ 
+    fun hideSong(id: Long) = settings.hide(id)
+ 
+    fun showSong(id: Long) = settings.show(id)
+ 
+    fun dismissNotice() {
+        notice = null
+    }
+ 
+    fun clearCache() {
+        clearArtworkCache()
+        notice = "Cache cover dihapus"
+    }
+ 
+    fun resetSettings() {
+        settings.reset()
+        updateLockLyrics(true)
+        updateKeepScreenOn(false)
+        notice = "Setelan dikembalikan"
+    }
+ 
+    // Playlist covers and the lyrics folder are not part of the backup.
+    fun backup(uri: Uri) {
+        viewModelScope.launch {
+            val lists = JSONArray()
+            playlists.forEach {
+                lists.put(
+                    JSONObject()
+                        .put("id", it.id)
+                        .put("name", it.name)
+                        .put("songs", JSONArray(it.songIds))
+                )
+            }
+            val json = JSONObject()
+                .put("app", "Lumina")
+                .put("version", 1)
+                .put("favorites", JSONArray(favorites.toList()))
+                .put("folders", JSONArray(selectedFolders.toList()))
+                .put("playlists", lists)
+                .put("settings", settings.toJson())
+                .put("lockLyrics", lockLyrics)
+                .put("keepScreenOn", keepScreenOn)
+            notice = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!
+                        .use { it.write(json.toString(2).toByteArray()) }
+                    "Backup tersimpan"
+                }.getOrElse { "Backup gagal" }
+            }
+        }
+    }
+ 
+    fun restore(uri: Uri) {
+        viewModelScope.launch {
+            val json = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = getApplication<Application>().contentResolver
+                        .openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                    JSONObject(text)
+                }.getOrNull()
+            }
+            if (json == null || json.optString("app") != "Lumina") {
+                notice = "File backup tidak valid"
+                return@launch
+            }
+            notice = runCatching {
+                val fav = json.getJSONArray("favorites")
+                favorites = List(fav.length()) { fav.getLong(it) }.toSet()
+                store.saveFavorites(favorites)
+ 
+                val folderList = json.getJSONArray("folders")
+                selectedFolders = List(folderList.length()) { folderList.getString(it) }.toSet()
+                store.saveFolders(selectedFolders)
+ 
+                val array = json.getJSONArray("playlists")
+                savePlaylists(List(array.length()) { i ->
+                    val item = array.getJSONObject(i)
+                    val ids = item.getJSONArray("songs")
+                    val id = item.getLong("id")
+                    Playlist(
+                        id = id,
+                        name = item.getString("name"),
+                        songIds = List(ids.length()) { ids.getLong(it) },
+                        image = playlists.find { it.id == id }?.image
+                    )
+                })
+ 
+                json.optJSONObject("settings")?.let { settings.load(it) }
+                updateLockLyrics(json.optBoolean("lockLyrics", true))
+                updateKeepScreenOn(json.optBoolean("keepScreenOn", false))
+                "Data dipulihkan"
+            }.getOrElse { "Restore gagal" }
         }
     }
  
