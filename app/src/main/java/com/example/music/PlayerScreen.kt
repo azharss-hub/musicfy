@@ -213,22 +213,22 @@ fun PlayerScreen(
                         "Favorit"
                     ) { viewModel.toggleFavorite(id) }
                 }
-                Box {
+                                Box {
                     PlayerButton(Icons.Rounded.MoreHoriz, "Menu") { menu = true }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
                             text = { Text("Layar penuh lirik") },
-                            DropdownMenuItem(
-                            text = { Text("Geser waktu lirik") },
-                            onClick = {
-                                menu = false
-                                offsetDialog = true
-                            }
-                        )
                             onClick = {
                                 menu = false
                                 mode = LYRICS
                                 full = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Geser waktu lirik") },
+                            onClick = {
+                                menu = false
+                                offsetDialog = true
                             }
                         )
                         DropdownMenuItem(
