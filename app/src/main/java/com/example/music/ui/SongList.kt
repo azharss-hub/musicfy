@@ -1,5 +1,19 @@
 package com.example.music.ui
- 
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,49 +133,108 @@ fun SongMenu(
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf("") }
+    val shape = RoundedCornerShape(32.dp)
+    val none = remember { MutableInteractionSource() }
     fun done(action: () -> Unit) {
         action()
         onDismiss()
     }
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick = { done { viewModel.playNext(song) } }) {
-                    Text("Putar berikutnya")
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(interactionSource = none, indication = null, onClick = onDismiss)
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                Modifier
+                    .padding(12.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = 600.dp)
+                    .background(Color(0xF01A1A22), shape)
+                    .liquidGlass(shape)
+                    .clickable(interactionSource = none, indication = null) {}
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 12.dp)
+            ) {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    SongText(song.title, song.artist)
                 }
-                TextButton(onClick = { done { viewModel.addToQueue(song) } }) {
-                    Text("Tambah ke antrean")
+                HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+                MenuRow(Icons.Rounded.SkipNext, "Putar berikutnya") {
+                    done { viewModel.playNext(song) }
                 }
-                TextButton(onClick = { done { viewModel.toggleFavorite(song.id) } }) {
-                    Text(if (song.id in viewModel.favorites) "Hapus dari favorit" else "Tambah ke favorit")
+                MenuRow(Icons.AutoMirrored.Rounded.QueueMusic, "Tambah ke antrean") {
+                    done { viewModel.addToQueue(song) }
                 }
+                val favorite = song.id in viewModel.favorites
+                MenuRow(
+                    if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    if (favorite) "Hapus dari favorit" else "Tambah ke favorit"
+                ) { done { viewModel.toggleFavorite(song.id) } }
                 if (playlist != null) {
-                    TextButton(onClick = {
+                    MenuRow(Icons.Rounded.Delete, "Hapus dari ${playlist.name}") {
                         done { viewModel.removeFromPlaylist(playlist.id, song.id) }
-                    }) { Text("Hapus dari ${playlist.name}") }
+                    }
                 }
-                HorizontalDivider()
-                Text("Tambah ke playlist", modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+                Text(
+                    "Tambah ke playlist",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                )
                 viewModel.playlists.forEach { target ->
-                    TextButton(onClick = {
+                    MenuRow(Icons.AutoMirrored.Rounded.QueueMusic, target.name) {
                         done { viewModel.addToPlaylist(target.id, song.id) }
-                    }) { Text(target.name) }
+                    }
                 }
-                OutlinedTextField(
+                TextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nama playlist baru") },
-                    singleLine = true
+                    placeholder = { Text("Nama playlist baru") },
+                    singleLine = true,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .liquidGlass(RoundedCornerShape(20.dp))
                 )
-                TextButton(
-                    enabled = name.isNotBlank(),
-                    onClick = { done { viewModel.createPlaylist(name, song.id) } }
-                ) { Text("Buat dan tambahkan") }
+                if (name.isNotBlank()) {
+                    GlassButton(
+                        Icons.Rounded.Add,
+                        "Buat dan tambahkan",
+                        Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                    ) { done { viewModel.createPlaylist(name, song.id) } }
+                }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } }
-    )
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(text, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
  
