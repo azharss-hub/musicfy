@@ -1,5 +1,9 @@
 package com.example.music.ui
- 
+
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -129,10 +133,24 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
             LaunchedEffect(list, active, browsing) {
                 if (!browsing) state.animateScrollToItem(active.coerceAtLeast(0))
             }
-            LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
+                       LazyColumn(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black),
+                                startY = 0f,
+                                endY = 56.dp.toPx()
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    },
                 state = state,
-                contentPadding = PaddingValues(top = 60.dp, bottom = 240.dp)
+                contentPadding = PaddingValues(top = 100.dp, bottom = 240.dp)
             ) {
                 itemsIndexed(list) { index, line ->
                     val isActive = index == active
@@ -167,11 +185,10 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
                 }
             }
         }
-        TextButton(onClick = { picker.launch(null) }) {
-            Text(
-                if (folder == null) "Pilih folder lirik" else "Ganti folder lirik",
-                color = Color.White.copy(alpha = 0.7f)
-            )
+         if (folder == null) {
+            TextButton(onClick = { picker.launch(null) }) {
+                Text("Pilih folder lirik", color = Color.White.copy(alpha = 0.7f))
+            }
         }
     }
 }
