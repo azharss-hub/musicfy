@@ -1,5 +1,5 @@
 package com.example.music.ui
-
+ 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -7,8 +7,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -17,49 +19,66 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-
-fun Modifier.liquidGlass(shape: Shape): Modifier = this
-    .clip(shape)
-    .background(
-        Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = 0.24f),
-                Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.14f)
+ 
+// The look chosen in Setelan: background theme and glass strength.
+data class Look(val theme: Int = 0, val glass: Float = 1f)
+ 
+val LocalLook = compositionLocalOf { Look() }
+ 
+fun Modifier.liquidGlass(shape: Shape): Modifier = composed {
+    val strength = LocalLook.current.glass
+    fun a(value: Float) = (value * strength).coerceIn(0f, 1f)
+    this
+        .clip(shape)
+        .background(
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = a(0.24f)),
+                    Color.White.copy(alpha = a(0.06f)),
+                    Color.White.copy(alpha = a(0.14f))
+                )
             )
         )
-    )
-    .border(
-        1.dp,
-        Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = 0.65f),
-                Color.White.copy(alpha = 0.05f),
-                Color.White.copy(alpha = 0.35f)
-            )
-        ),
-        shape
-    )
-
+        .border(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = a(0.65f)),
+                    Color.White.copy(alpha = a(0.05f)),
+                    Color.White.copy(alpha = a(0.35f))
+                )
+            ),
+            shape
+        )
+}
+ 
 @Composable
 fun GlassBackground(cover: Bitmap?, brush: Brush) {
-    val soft = remember(cover) {
-        cover?.let {
-            Bitmap.createScaledBitmap(
-                it.copy(Bitmap.Config.ARGB_8888, false), 24, 24, true
-            ).asImageBitmap()
+    val look = LocalLook.current
+    when (look.theme) {
+        1 -> Box(Modifier.fillMaxSize().background(Color.Black))
+        2 -> Box(Modifier.fillMaxSize().background(Color(0xFF1C1C1E)))
+        else -> {
+            val soft = remember(cover) {
+                cover?.let {
+                    Bitmap.createScaledBitmap(
+                        it.copy(Bitmap.Config.ARGB_8888, false), 24, 24, true
+                    ).asImageBitmap()
+                }
+            }
+            Box(Modifier.fillMaxSize().background(brush)) {
+                if (soft != null && look.glass > 0f) {
+                    Image(
+                        soft,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().blur((60f * look.glass).dp),
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.55f
+                    )
+                }
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+            }
         }
-    }
-    Box(Modifier.fillMaxSize().background(brush)) {
-        if (soft != null) {
-            Image(
-                soft,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize().blur(60.dp),
-                contentScale = ContentScale.Crop,
-                alpha = 0.55f
-            )
-        }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
     }
 }
+ 
