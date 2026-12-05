@@ -19,6 +19,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -102,6 +104,7 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showStats by rememberSaveable { mutableStateOf(false) }
     var arranging by remember { mutableStateOf(false) }
     var menuSong by remember { mutableStateOf<Song?>(null) }
     val openPlaylist =
@@ -135,7 +138,8 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
                     when (current) {
                         0 -> HomePage(
                             viewModel, granted, onAskPermission, onMore,
-                            onSettings = { showSettings = true }
+                            onSettings = { showSettings = true },
+                            onStats = { showStats = true }
                         )
                         1 -> SearchPage(viewModel, query, { query = it }, onMore)
                         else -> Column(Modifier.fillMaxSize()) {
@@ -276,6 +280,9 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
         if (showSettings) {
             SettingsScreen(viewModel, background, onClose = { showSettings = false })
         }
+        if (showStats) {
+            StatsScreen(viewModel, background, onClose = { showStats = false })
+        }
         AnimatedVisibility(
             visible = showPlayer && viewModel.current != null,
             enter = slideInVertically { it },
@@ -317,7 +324,8 @@ private fun HomePage(
     granted: Boolean,
     onAskPermission: () -> Unit,
     onMore: (Song) -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onStats: () -> Unit
 ) {
     val songs = viewModel.songs
     val recent = viewModel.recentSongs()
@@ -326,6 +334,9 @@ private fun HomePage(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             PageTitle("Beranda") {
+                IconButton(onClick = onStats) {
+                    Icon(Icons.Rounded.BarChart, "Statistik", tint = Color.White)
+                }
                 IconButton(onClick = onSettings) {
                     Icon(Icons.Rounded.Settings, "Setelan", tint = Color.White)
                 }
@@ -502,48 +513,51 @@ private val bottomTabs = listOf(
 
 @Composable
 private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier
-            .padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 8.dp)
-            .fillMaxWidth()
-            .liquidGlass(RoundedCornerShape(32.dp))
-            .padding(6.dp)
+    Box(
+        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
-        bottomTabs.forEachIndexed { index, item ->
-            val on = index == selected
-            val glow by animateFloatAsState(if (on) 0.22f else 0f, tween(250), label = "glow")
-            val pop by animateFloatAsState(
-                if (on) 1.18f else 1f,
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                label = "pop"
-            )
-            val tint by animateColorAsState(
-                if (on) Color.White else Color.White.copy(alpha = 0.6f),
-                tween(250),
-                label = "tint"
-            )
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Color.White.copy(alpha = glow))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onSelect(index) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    item.icon,
-                    item.label,
-                    tint = tint,
-                    modifier = Modifier.size(26.dp).graphicsLayer {
-                        scaleX = pop
-                        scaleY = pop
-                    }
+        Row(
+            Modifier.liquidGlass(CircleShape).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            bottomTabs.forEachIndexed { index, item ->
+                val on = index == selected
+                val glow by animateFloatAsState(if (on) 0.24f else 0f, tween(250), label = "glow")
+                val pop by animateFloatAsState(
+                    if (on) 1.15f else 1f,
+                    spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "pop"
                 )
-                Text(item.label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                val tint by animateColorAsState(
+                    if (on) Color.White else Color.White.copy(alpha = 0.6f),
+                    tween(250),
+                    label = "tint"
+                )
+                Box(
+                    Modifier
+                        .size(66.dp, 42.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = glow))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(index) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        item.icon,
+                        item.label,
+                        tint = tint,
+                        modifier = Modifier.size(24.dp).graphicsLayer {
+                            scaleX = pop
+                            scaleY = pop
+                        }
+                    )
+                }
             }
         }
     }
