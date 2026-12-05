@@ -99,7 +99,7 @@ fun Artwork(bitmap: Bitmap?, modifier: Modifier, corner: Dp = 8.dp) {
     }
 }
 
-private val defaultColors = Color(0xFF3B1C5A) to Color(0xFF0B0B12)
+private val defaultColors = Color(0xFF1B3A6B) to Color(0xFF0B1426)
 
 private fun extractColors(bitmap: Bitmap): Pair<Color, Color> {
     val palette = Palette.from(bitmap.copy(Bitmap.Config.ARGB_8888, false)).generate()
