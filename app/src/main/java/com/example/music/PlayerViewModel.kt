@@ -39,6 +39,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     var selectedFolders by mutableStateOf(store.loadFolders())
         private set
     val settings = AppSettings(app)
+    val stats = ListenStats(app)
     var notice by mutableStateOf<String?>(null)
         private set
     val songs by derivedStateOf {
@@ -99,7 +100,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         update(player)
                         if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                             player.currentMediaItem?.mediaId?.toLongOrNull()
-                                ?.let { settings.pushRecent(it) }
+                                ?.let {
+                                    settings.pushRecent(it)
+                                    stats.countPlay(it)
+                                }
                         }
                         if (events.containsAny(
                                 Player.EVENT_TIMELINE_CHANGED,
@@ -259,6 +263,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun favoriteSongs() = songs.filter { it.id in favorites }
+
+    // Counts one second of listening time for the current song while it plays.
+    init {
+        viewModelScope.launch {
+            while (true) {
+                delay(1000)
+                if (isPlaying) {
+                    current?.mediaId?.toLongOrNull()?.let { stats.tick(it, 1000L) }
+                } else {
+                    stats.flush()
+                }
+            }
+        }
+    }
 
     fun recentSongs() = settings.recent.mapNotNull { id -> songs.find { it.id == id } }
 
