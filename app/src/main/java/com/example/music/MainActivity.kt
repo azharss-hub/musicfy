@@ -1,6 +1,7 @@
 package com.example.music
 
 import android.Manifest
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: PlayerViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -45,7 +47,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(granted) {
                 if (granted) viewModel.loadSongs() else launcher.launch(permission)
             }
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = LuminaColors) {
                 LibraryScreen(viewModel, granted, onAskPermission = { launcher.launch(permission) })
             }
         }
