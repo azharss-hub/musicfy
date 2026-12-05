@@ -1,5 +1,5 @@
 package com.example.music
- 
+
 import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
@@ -27,14 +27,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
- 
+
 data class QueueEntry(val index: Int, val item: MediaItem)
- 
+
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val store = PlaylistStore(app)
- 
+
     private val playback = PlaybackStore(app)
- 
+
     private var allSongs by mutableStateOf<List<Song>>(emptyList())
     var selectedFolders by mutableStateOf(store.loadFolders())
         private set
@@ -83,12 +83,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var duration by mutableLongStateOf(0L)
         private set
- 
+
     private var controller: MediaController? = null
     private val future = MediaController.Builder(
         app, SessionToken(app, ComponentName(app, PlaybackService::class.java))
     ).buildAsync()
- 
+
     init {
         future.addListener({
             if (!future.isCancelled) {
@@ -97,6 +97,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 player.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) {
                         update(player)
+                        if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                            player.currentMediaItem?.mediaId?.toLongOrNull()
+                                ?.let { settings.pushRecent(it) }
+                        }
                         if (events.containsAny(
                                 Player.EVENT_TIMELINE_CHANGED,
                                 Player.EVENT_MEDIA_ITEM_TRANSITION,
@@ -111,7 +115,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 queue = playOrder(player)
             }
         }, ContextCompat.getMainExecutor(app))
- 
+
         viewModelScope.launch {
             while (true) {
                 controller?.let { updateTime(it) }
@@ -120,7 +124,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
- 
+
     private fun update(player: Player) {
         current = player.currentMediaItem
         isPlaying = player.isPlaying
@@ -128,12 +132,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         repeatMode = player.repeatMode
         updateTime(player)
     }
- 
+
     private fun updateTime(player: Player) {
         position = player.currentPosition.coerceAtLeast(0L)
         duration = player.duration.coerceAtLeast(0L)
     }
- 
+
     // The current song first, then what plays after it (follows shuffle order).
     private fun playOrder(player: Player): List<QueueEntry> {
         val timeline = player.currentTimeline
@@ -148,7 +152,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
         return result
     }
- 
+
     fun loadSongs(announce: Boolean = false) {
         viewModelScope.launch {
             allSongs = withContext(Dispatchers.IO) {
@@ -157,29 +161,29 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             if (announce) notice = "Ditemukan ${allSongs.size} lagu"
         }
     }
- 
+
     fun songById(id: Long?): Song? = allSongs.find { it.id == id }
- 
+
     fun hideSong(id: Long) = settings.hide(id)
- 
+
     fun showSong(id: Long) = settings.show(id)
- 
+
     fun dismissNotice() {
         notice = null
     }
- 
+
     fun clearCache() {
         clearArtworkCache()
         notice = "Cache cover dihapus"
     }
- 
+
     fun resetSettings() {
         settings.reset()
         updateLockLyrics(true)
         updateKeepScreenOn(false)
         notice = "Setelan dikembalikan"
     }
- 
+
     // Playlist covers and the lyrics folder are not part of the backup.
     fun backup(uri: Uri) {
         viewModelScope.launch {
@@ -210,7 +214,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
- 
+
     fun restore(uri: Uri) {
         viewModelScope.launch {
             val json = withContext(Dispatchers.IO) {
@@ -228,11 +232,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val fav = json.getJSONArray("favorites")
                 favorites = List(fav.length()) { fav.getLong(it) }.toSet()
                 store.saveFavorites(favorites)
- 
+
                 val folderList = json.getJSONArray("folders")
                 selectedFolders = List(folderList.length()) { folderList.getString(it) }.toSet()
                 store.saveFolders(selectedFolders)
- 
+
                 val array = json.getJSONArray("playlists")
                 savePlaylists(List(array.length()) { i ->
                     val item = array.getJSONObject(i)
@@ -245,7 +249,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                         image = playlists.find { it.id == id }?.image
                     )
                 })
- 
+
                 json.optJSONObject("settings")?.let { settings.load(it) }
                 updateLockLyrics(json.optBoolean("lockLyrics", true))
                 updateKeepScreenOn(json.optBoolean("keepScreenOn", false))
@@ -253,24 +257,26 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrElse { "Restore gagal" }
         }
     }
- 
+
     fun favoriteSongs() = songs.filter { it.id in favorites }
- 
+
+    fun recentSongs() = settings.recent.mapNotNull { id -> songs.find { it.id == id } }
+
     fun songsIn(playlist: Playlist): List<Song> {
         val byId = songs.associateBy { it.id }
         return playlist.songIds.mapNotNull { byId[it] }
     }
- 
+
     fun toggleFavorite(id: Long) {
         favorites = if (id in favorites) favorites - id else favorites + id
         store.saveFavorites(favorites)
     }
- 
+
     fun createPlaylist(name: String, firstSong: Long? = null) {
         val playlist = Playlist(System.currentTimeMillis(), name.trim(), listOfNotNull(firstSong))
         savePlaylists(playlists + playlist)
     }
- 
+
     fun addToPlaylist(playlistId: Long, songId: Long) {
         savePlaylists(playlists.map {
             if (it.id == playlistId && songId !in it.songIds) {
@@ -278,18 +284,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             } else it
         })
     }
- 
+
     fun removeFromPlaylist(playlistId: Long, songId: Long) {
         savePlaylists(playlists.map {
             if (it.id == playlistId) it.copy(songIds = it.songIds - songId) else it
         })
     }
- 
+
     fun deletePlaylist(playlistId: Long) {
         playlists.find { it.id == playlistId }?.image?.let { File(it).delete() }
         savePlaylists(playlists.filter { it.id != playlistId })
     }
- 
+
     fun setPlaylistImage(playlistId: Long, uri: Uri) {
         viewModelScope.launch {
             val path = withContext(Dispatchers.IO) {
@@ -301,7 +307,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             })
         }
     }
- 
+
     fun reorderPlaylist(playlistId: Long, from: Int, to: Int) {
         val playlist = playlists.find { it.id == playlistId } ?: return
         val visible = songsIn(playlist).map { it.id }
@@ -311,64 +317,64 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             if (it.id == playlistId) it.copy(songIds = updated) else it
         })
     }
- 
+
     fun toggleFolder(folder: String) {
         selectedFolders =
             if (folder in selectedFolders) selectedFolders - folder else selectedFolders + folder
         store.saveFolders(selectedFolders)
     }
- 
+
     fun updateLockLyrics(value: Boolean) {
         lockLyrics = value
         store.saveFlag("lockLyrics", value)
     }
- 
+
     fun updateKeepScreenOn(value: Boolean) {
         keepScreenOn = value
         store.saveFlag("keepScreenOn", value)
     }
- 
+
     fun startSleep(minutes: Int) {
         controller?.sendCustomCommand(
             SessionCommand(SLEEP_COMMAND, Bundle.EMPTY),
             Bundle().apply { putInt("minutes", minutes) }
         )
     }
- 
+
     fun moveInQueue(from: Int, to: Int) {
         controller?.moveMediaItem(from, to)
     }
- 
+
     private fun savePlaylists(updated: List<Playlist>) {
         playlists = updated
         store.savePlaylists(updated)
     }
- 
+
     private fun toMediaItem(song: Song) = buildMediaItem(
         song.id.toString(), song.uri, song.title, song.artist, song.album
     )
- 
+
     fun play(list: List<Song>, index: Int) {
         val player = controller ?: return
         player.setMediaItems(list.map { toMediaItem(it) }, index, 0L)
         player.prepare()
         player.play()
     }
- 
+
     fun playInOrder(list: List<Song>) {
         val player = controller ?: return
         if (list.isEmpty()) return
         player.shuffleModeEnabled = false
         play(list, 0)
     }
- 
+
     fun playShuffled(list: List<Song>) {
         val player = controller ?: return
         if (list.isEmpty()) return
         player.shuffleModeEnabled = true
         play(list, list.indices.random())
     }
- 
+
     fun playNext(song: Song) {
         val player = controller ?: return
         if (player.mediaItemCount == 0) {
@@ -377,7 +383,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             player.addMediaItem(player.currentMediaItemIndex + 1, toMediaItem(song))
         }
     }
- 
+
     fun addToQueue(song: Song) {
         val player = controller ?: return
         if (player.mediaItemCount == 0) {
@@ -386,27 +392,27 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             player.addMediaItem(toMediaItem(song))
         }
     }
- 
+
     fun jumpTo(index: Int) {
         val player = controller ?: return
         player.seekTo(index, 0L)
         player.play()
     }
- 
+
     fun removeFromQueue(index: Int) {
         controller?.removeMediaItem(index)
     }
- 
+
     fun togglePlay() {
         val player = controller ?: return
         if (player.isPlaying) player.pause() else player.play()
     }
- 
+
     fun toggleShuffle() {
         val player = controller ?: return
         player.shuffleModeEnabled = !player.shuffleModeEnabled
     }
- 
+
     fun cycleRepeat() {
         val player = controller ?: return
         player.repeatMode = when (player.repeatMode) {
@@ -415,22 +421,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             else -> Player.REPEAT_MODE_OFF
         }
     }
- 
+
     fun seekTo(target: Long) {
         controller?.seekTo(target)
         position = target
     }
- 
+
     fun next() {
         controller?.seekToNext()
     }
- 
+
     fun previous() {
         controller?.seekToPrevious()
     }
- 
+
     override fun onCleared() {
         MediaController.releaseFuture(future)
     }
 }
- 
