@@ -43,6 +43,18 @@ class AppSettings(context: Context) {
     var lyricsFolder by mutableStateOf(lyricPrefs.getString("folder", null))
         private set
 
+    // Recently played song ids, newest first.
+    var recent by mutableStateOf(loadRecent())
+        private set
+
+    private fun loadRecent(): List<Long> =
+        (prefs.getString("recent", "") ?: "").split(",").mapNotNull { it.toLongOrNull() }
+
+    fun pushRecent(id: Long) {
+        recent = (listOf(id) + recent.filter { it != id }).take(12)
+        prefs.edit().putString("recent", recent.joinToString(",")).apply()
+    }
+
     private fun loadHidden(): Set<Long> =
         prefs.getStringSet("hidden", emptySet()).orEmpty()
             .mapNotNull { it.toLongOrNull() }
