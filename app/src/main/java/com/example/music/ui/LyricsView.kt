@@ -133,8 +133,8 @@ fun LyricsView(viewModel: PlayerViewModel, modifier: Modifier) {
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                      .drawWithContent {
                         drawContent()
-                        val top = (56.dp.toPx() / size.height).coerceIn(0f, 0.4f)
-                        val bottom = (96.dp.toPx() / size.height).coerceIn(0f, 0.4f)
+                                                val top = (56.dp.toPx() / this.size.height).coerceIn(0f, 0.4f)
+                        val bottom = (96.dp.toPx() / this.size.height).coerceIn(0f, 0.4f)
                         drawRect(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
