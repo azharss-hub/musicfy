@@ -1,5 +1,8 @@
 package com.example.music
 
+import android.os.Handler
+import android.os.Looper
+import android.view.animation.AccelerateInterpolator
 import android.Manifest
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import android.content.pm.PackageManager
@@ -26,7 +29,22 @@ class MainActivity : ComponentActivity() {
     private val viewModel: PlayerViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+                val splash = installSplashScreen()
+        var keep = true
+        splash.setKeepOnScreenCondition { keep }
+        Handler(Looper.getMainLooper()).postDelayed({ keep = false }, 700)
+        splash.setOnExitAnimationListener { provider ->
+            provider.iconView.animate()
+                .scaleX(1.3f).scaleY(1.3f).alpha(0f)
+                .setDuration(400)
+                .setInterpolator(AccelerateInterpolator())
+                .start()
+            provider.view.animate()
+                .alpha(0f)
+                .setDuration(450)
+                .withEndAction { provider.remove() }
+                .start()
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
