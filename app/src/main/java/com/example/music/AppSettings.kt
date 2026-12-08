@@ -14,7 +14,7 @@ class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val lyricPrefs = context.getSharedPreferences("lyrics", Context.MODE_PRIVATE)
 
-    // 0 = color from cover, 1 = AMOLED black, 2 = dark gray
+    // 0 = cover, 1 = AMOLED black, 2 = dark gray, 3 = light gradient, 4 = black gradient
     var theme by mutableIntStateOf(prefs.getInt("theme", 0))
         private set
 
@@ -68,7 +68,7 @@ class AppSettings(context: Context) {
     }
 
     fun updateTheme(value: Int) {
-        theme = value.coerceIn(0, 2)
+        theme = value.coerceIn(0, 4)
         prefs.edit().putInt("theme", theme).apply()
     }
 
