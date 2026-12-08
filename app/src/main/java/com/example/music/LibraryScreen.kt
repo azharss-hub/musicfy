@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -72,6 +73,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -98,6 +100,14 @@ private val tabs = listOf("Lagu", "Album", "Artis", "Favorit", "Playlist")
 
 @Composable
 fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission: () -> Unit) {
+    val settings = viewModel.settings
+    CompositionLocalProvider(LocalLook provides Look(settings.theme, settings.glass)) {
+        LibraryContent(viewModel, granted, onAskPermission)
+    }
+}
+
+@Composable
+private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPermission: () -> Unit) {
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(0) }
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -518,7 +528,7 @@ private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Row(
-            Modifier.liquidGlass(CircleShape).padding(4.dp),
+            Modifier.fillMaxWidth(0.8f).liquidGlass(CircleShape).padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             bottomTabs.forEachIndexed { index, item ->
@@ -539,7 +549,8 @@ private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
                 )
                 Box(
                     Modifier
-                        .size(66.dp, 42.dp)
+                        .weight(1f)
+                        .height(44.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = glow))
                         .clickable(
