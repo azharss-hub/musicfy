@@ -1,5 +1,5 @@
 package com.example.music.ui
- 
+
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.music.PlayerViewModel
 import kotlin.math.roundToInt
- 
+
 @Composable
 fun SettingsScreen(
     viewModel: PlayerViewModel,
@@ -52,7 +52,7 @@ fun SettingsScreen(
     var page by remember { mutableIntStateOf(0) }
     var confirmReset by remember { mutableStateOf(false) }
     BackHandler { if (page != 0) page = 0 else onClose() }
- 
+
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             .getOrNull() ?: "-"
@@ -60,7 +60,7 @@ fun SettingsScreen(
     val lyricsLabel = s.lyricsFolder
         ?.let { Uri.parse(it).lastPathSegment?.replace("primary:", "") }
         ?: "Belum dipilih"
- 
+
     val lyricsPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -79,7 +79,7 @@ fun SettingsScreen(
     val restorePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) viewModel.restore(uri) }
- 
+
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
         GlassBackground(null, background)
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -102,7 +102,7 @@ fun SettingsScreen(
                     item {
                         ChoiceRow(
                             "Tema latar",
-                            listOf("Warna cover", "AMOLED hitam", "Abu gelap"),
+                            listOf("Warna cover", "AMOLED hitam", "Abu gelap", "Gradien terang", "Gradien hitam"),
                             s.theme,
                             s::updateTheme
                         )
@@ -123,7 +123,7 @@ fun SettingsScreen(
                             if (s.wordSync) 0 else 1
                         ) { s.updateWordSync(it == 0) }
                     }
- 
+
                     item { Header("Musik dan perpustakaan") }
                     item {
                         ChoiceRow(
@@ -156,7 +156,7 @@ fun SettingsScreen(
                             }
                         }
                     }
- 
+
                     item { Header("Lirik") }
                     item { ActionRow("Folder lirik", lyricsLabel) { lyricsPicker.launch(null) } }
                     item {
@@ -178,7 +178,7 @@ fun SettingsScreen(
                     item {
                         Hint("Geser waktu lirik per lagu: buka player, ketuk ⋯, pilih Geser waktu lirik.")
                     }
- 
+
                     item { Header("Data") }
                     item {
                         ActionRow("Backup", "Simpan playlist, favorit, dan setelan ke file") {
@@ -200,7 +200,7 @@ fun SettingsScreen(
                             confirmReset = true
                         }
                     }
- 
+
                     item { Header("Tentang") }
                     item { InfoRow("Versi", version) }
                     item {
@@ -217,7 +217,7 @@ fun SettingsScreen(
                 }
             }
         }
- 
+
         viewModel.notice?.let { message ->
             GlassDialog(viewModel::dismissNotice) {
                 Text(message, color = Color.White, fontSize = 16.sp)
@@ -248,7 +248,7 @@ fun SettingsScreen(
         }
     }
 }
- 
+
 @Composable
 private fun HiddenList(viewModel: PlayerViewModel) {
     val list = viewModel.hiddenSongs
@@ -272,7 +272,7 @@ private fun HiddenList(viewModel: PlayerViewModel) {
         }
     }
 }
- 
+
 @Composable
 private fun Header(text: String) {
     Text(
@@ -283,7 +283,7 @@ private fun Header(text: String) {
         modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 8.dp)
     )
 }
- 
+
 @Composable
 private fun Hint(text: String) {
     Text(
@@ -293,7 +293,7 @@ private fun Hint(text: String) {
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
     )
 }
- 
+
 @Composable
 private fun InfoRow(title: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
@@ -301,7 +301,7 @@ private fun InfoRow(title: String, value: String) {
         Text(value, color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp)
     }
 }
- 
+
 @Composable
 private fun ActionRow(title: String, detail: String, onClick: () -> Unit) {
     Column(
@@ -314,7 +314,7 @@ private fun ActionRow(title: String, detail: String, onClick: () -> Unit) {
         Text(detail, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
     }
 }
- 
+
 @Composable
 private fun ChoiceRow(
     title: String,
@@ -342,7 +342,7 @@ private fun ChoiceRow(
         }
     }
 }
- 
+
 @Composable
 private fun SliderRow(
     title: String,
@@ -369,7 +369,7 @@ private fun SliderRow(
         )
     }
 }
- 
+
 @Composable
 private fun SwitchRow(
     title: String,
@@ -388,7 +388,7 @@ private fun SwitchRow(
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
- 
+
 @Composable
 fun GlassDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(28.dp)
@@ -403,7 +403,7 @@ fun GlassDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Un
         )
     }
 }
- 
+
 // Moves the lyrics of one song earlier or later.
 @Composable
 fun OffsetDialog(viewModel: PlayerViewModel, songId: Long, onDismiss: () -> Unit) {
@@ -440,7 +440,7 @@ fun OffsetDialog(viewModel: PlayerViewModel, songId: Long, onDismiss: () -> Unit
         }
     }
 }
- 
+
 // While this is on screen, Lumina may stay visible over the lock screen.
 @Composable
 fun LockScreenEffect(showWhenLocked: Boolean, keepScreenOn: Boolean) {
@@ -456,4 +456,3 @@ fun LockScreenEffect(showWhenLocked: Boolean, keepScreenOn: Boolean) {
         }
     }
 }
- 
