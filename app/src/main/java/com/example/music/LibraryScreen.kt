@@ -19,6 +19,15 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -73,7 +82,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -102,13 +113,15 @@ import com.example.music.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val tabs = listOf("Lagu", "Album", "Artis", "Favorit", "Playlist")
+private val libTabs = listOf("Playlist" to 4, "Favorit" to 3, "Artis" to 2, "Album" to 1)
 
 @Composable
 fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission: () -> Unit) {
     val settings = viewModel.settings
     CompositionLocalProvider(LocalLook provides Look(settings.theme, settings.glass)) {
-        LibraryContent(viewModel, granted, onAskPermission)
+        ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = LuminaFont)) {
+            LibraryContent(viewModel, granted, onAskPermission)
+        }
     }
 }
 
@@ -116,7 +129,7 @@ fun LibraryScreen(viewModel: PlayerViewModel, granted: Boolean, onAskPermission:
 private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPermission: () -> Unit) {
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(0) }
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf(4) }
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -124,7 +137,7 @@ private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPe
     var arranging by remember { mutableStateOf(false) }
     var menuSong by remember { mutableStateOf<Song?>(null) }
     val openPlaylist =
-        if (page == 2 && tab == 4) viewModel.playlists.find { it.id.toString() == openKey } else null
+        if (page == 3 && tab == 4) viewModel.playlists.find { it.id.toString() == openKey } else null
     val cover = rememberArtwork(viewModel.current?.let { songUri(it.mediaId) }, 800)
     val background = rememberCoverBrush(cover)
     val onMore: (Song) -> Unit = { menuSong = it }
@@ -136,7 +149,7 @@ private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPe
     }
 
     BackHandler(enabled = page != 0) { page = 0 }
-    BackHandler(enabled = page == 2 && openKey != null) {
+    BackHandler(enabled = page == 3 && openKey != null) {
         openKey = null
         arranging = false
     }
@@ -158,15 +171,28 @@ private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPe
                             onStats = { showStats = true }
                         )
                         1 -> SearchPage(viewModel, query, { query = it }, onMore)
+                        2 -> Column(Modifier.fillMaxSize()) {
+                            PageTitle("Lagu") { TopButtons({ showStats = true }, { showSettings = true }) }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                if (granted) {
+                                    SongList(viewModel, viewModel.songs, "Belum ada lagu", onMore)
+                                } else {
+                                    Button(
+                                        onClick = onAskPermission,
+                                        modifier = Modifier.align(Alignment.Center)
+                                    ) { Text("Izinkan akses musik") }
+                                }
+                            }
+                        }
                         else -> Column(Modifier.fillMaxSize()) {
-                            PageTitle("Pustaka")
+                            PageTitle("Pustaka") { TopButtons({ showStats = true }, { showSettings = true }) }
                             Row(
                                 Modifier
                                     .horizontalScroll(rememberScrollState())
                                     .padding(horizontal = 12.dp, vertical = 8.dp)
                             ) {
-                                tabs.forEachIndexed { index, label ->
-                                    val shape = RoundedCornerShape(20.dp)
+                                libTabs.forEach { (label, index) ->
+                                    val shape = RoundedCornerShape(50)
                                     TextButton(
                                         onClick = {
                                             tab = index
@@ -310,7 +336,7 @@ private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPe
             SongMenu(
                 viewModel,
                 song,
-                playlist = if (!showPlayer && page == 2) openPlaylist else null,
+                playlist = if (!showPlayer && page == 3) openPlaylist else null,
                 onDismiss = { menuSong = null }
             )
         }
@@ -331,6 +357,39 @@ private fun PageTitle(text: String, action: @Composable () -> Unit = {}) {
             modifier = Modifier.weight(1f)
         )
         action()
+        Spacer(Modifier.width(8.dp))
+    }
+}
+
+@Composable
+private fun TopButtons(onStats: () -> Unit, onSettings: () -> Unit) {
+    RoundButton(Icons.Rounded.AccountCircle, "Statistik", onStats)
+    Spacer(Modifier.width(10.dp))
+    RoundButton(Icons.Rounded.MoreHoriz, "Setelan", onSettings)
+}
+
+@Composable
+private fun SectionTitle(text: String, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 12.dp, top = 28.dp, bottom = 10.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text,
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            Icons.Rounded.ChevronRight,
+            null,
+            tint = Color.White.copy(alpha = 0.5f),
+            modifier = Modifier.size(26.dp)
+        )
     }
 }
 
@@ -366,12 +425,12 @@ private fun HomePage(
 
     var seed by rememberSaveable { mutableStateOf(0) }
     val picks = remember(songs.size, seed) {
-        songs.shuffled(java.util.Random(seed.toLong() + 7)).take(7)
+        songs.shuffled(java.util.Random(seed.toLong() + 7)).take(6)
     }
     val artists = remember(songs.size) {
         songs.groupBy { it.artist }.entries.sortedByDescending { it.value.size }.take(10)
     }
-    val favorites = viewModel.favoriteSongs().take(12)
+    val favorites = viewModel.favoriteSongs()
     val hour = java.time.LocalTime.now().hour
     val greeting = when {
         hour < 11 -> "Selamat pagi,"
@@ -379,29 +438,27 @@ private fun HomePage(
         hour < 18 -> "Selamat sore,"
         else -> "Selamat malam,"
     }
+    val tileColors = listOf(Color(0xFF6B2D2A), Color(0xFF7A4A1E), Color(0xFF2F4A5A), Color(0xFF3C2F5A))
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Row(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 12.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     Icons.Rounded.AccountCircle,
                     null,
                     tint = Color.White.copy(alpha = 0.8f),
-                    modifier = Modifier.size(52.dp)
+                    modifier = Modifier.size(44.dp)
                 )
-                Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                    Text(greeting, color = Color.White.copy(alpha = 0.7f), fontSize = 16.sp)
-                    Text("Lumina", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(greeting, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                    Text("Lumina", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 }
-                IconButton(onClick = onStats) {
-                    Icon(Icons.Rounded.BarChart, "Statistik", tint = Color.White)
-                }
-                IconButton(onClick = onSettings) {
-                    Icon(Icons.Rounded.Settings, "Setelan", tint = Color.White)
-                }
+                RoundButton(Icons.Rounded.GraphicEq, "Statistik", onStats)
+                Spacer(Modifier.width(10.dp))
+                RoundButton(Icons.Rounded.Settings, "Setelan", onSettings)
             }
         }
         if (!granted) {
@@ -414,89 +471,87 @@ private fun HomePage(
             item { Text("Belum ada lagu", color = Color.White, modifier = Modifier.padding(20.dp)) }
         } else {
             item {
-                Column(
-                    Modifier.padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        QuickCard(Icons.Rounded.History, "Riwayat", Modifier.weight(1f)) { open = 0 }
-                        QuickCard(Icons.Rounded.LibraryAdd, "Baru ditambahkan", Modifier.weight(1f)) { open = 1 }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        QuickCard(Icons.Rounded.TrendingUp, "Terbanyak diputar", Modifier.weight(1f)) { open = 2 }
-                        QuickCard(Icons.Rounded.Shuffle, "Acak", Modifier.weight(1f)) {
-                            viewModel.playShuffled(songs)
-                        }
-                    }
+                    Chip(Icons.Rounded.History, "Riwayat") { open = 0 }
+                    Chip(Icons.Rounded.NoteAdd, "Baru ditambahkan") { open = 1 }
+                    Chip(Icons.Rounded.TrendingUp, "Terbanyak diputar") { open = 2 }
+                    Chip(Icons.Rounded.Shuffle, "Acak") { viewModel.playShuffled(songs) }
                 }
             }
             item {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 28.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                SectionTitle("Top Picks untuk Anda") { seed++ }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        "Saran",
-                        color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { seed++ }) {
-                        Icon(Icons.Rounded.Refresh, "Segarkan", tint = Color.White)
-                    }
-                }
-            }
-            if (picks.size >= 3) {
-                item {
-                    Column(
-                        Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().height(190.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    item {
+                        Box(
+                            Modifier
+                                .size(width = 140.dp, height = 180.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFFFF8A5C), Color(0xFFE8368F), Color(0xFF4B2A9E))
+                                    )
+                                )
+                                .clickable { viewModel.playShuffled(picks) }
+                                .padding(14.dp)
                         ) {
-                            Box(
+                            Text(
+                                "Mix\nBaru",
+                                color = Color.White,
+                                fontSize = 30.sp,
+                                lineHeight = 34.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Dibuat untuk Anda",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    itemsIndexed(picks, key = { _, song -> song.id }) { index, song ->
+                        Box(
+                            Modifier
+                                .size(width = 140.dp, height = 180.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { viewModel.play(picks, index) }
+                        ) {
+                            Artwork(
+                                rememberArtwork(song.uri, 500),
+                                Modifier.fillMaxSize(),
+                                corner = 18.dp
+                            )
+                            Column(
                                 Modifier
-                                    .weight(1.2f)
-                                    .fillMaxHeight()
-                                    .liquidGlass(RoundedCornerShape(24.dp))
-                                    .clickable { viewModel.playShuffled(picks) }
-                                    .padding(20.dp),
-                                contentAlignment = Alignment.CenterStart
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Text(
-                                    "Mix\nBaru",
+                                    song.title,
                                     color = Color.White,
-                                    fontSize = 34.sp,
-                                    lineHeight = 40.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                            Column(
-                                Modifier.weight(0.9f).fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                picks.take(2).forEachIndexed { i, song ->
-                                    Artwork(
-                                        rememberArtwork(song.uri, 300),
-                                        Modifier.weight(1f).fillMaxWidth().clickable {
-                                            viewModel.play(picks, i)
-                                        },
-                                        corner = 20.dp
-                                    )
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            picks.drop(2).forEachIndexed { i, song ->
-                                Artwork(
-                                    rememberArtwork(song.uri, 300),
-                                    Modifier.weight(1f).aspectRatio(1f).clickable {
-                                        viewModel.play(picks, i + 2)
-                                    },
-                                    corner = 18.dp
+                                Text(
+                                    song.artist,
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -504,31 +559,25 @@ private fun HomePage(
                 }
             }
             item {
-                Text(
-                    "Artis",
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 20.dp, top = 28.dp, bottom = 12.dp)
-                )
+                SectionTitle("Artis Favorit")
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(artists, key = { it.key }) { entry ->
                         Column(
-                            Modifier.width(120.dp).clickable { viewModel.playInOrder(entry.value) },
+                            Modifier.width(128.dp).clickable { viewModel.playInOrder(entry.value) },
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Artwork(
-                                rememberArtwork(entry.value.first().uri, 300),
-                                Modifier.size(120.dp),
-                                corner = 60.dp
+                                rememberArtwork(entry.value.first().uri, 400),
+                                Modifier.size(128.dp),
+                                corner = 64.dp
                             )
                             Text(
                                 entry.key,
                                 color = Color.White,
-                                fontSize = 14.sp,
+                                fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 8.dp)
@@ -537,29 +586,108 @@ private fun HomePage(
                     }
                 }
             }
-            item { CoverRow("Favorit", favorites, viewModel) }
+            if (favorites.isNotEmpty() || viewModel.playlists.isNotEmpty()) {
+                item {
+                    SectionTitle("Favorit")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (favorites.isNotEmpty()) {
+                            item {
+                                Row(
+                                    Modifier
+                                        .width(240.dp)
+                                        .clickable { viewModel.play(favorites, 0) },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Artwork(
+                                        rememberArtwork(favorites.first().uri, 300),
+                                        Modifier.size(104.dp),
+                                        corner = 12.dp
+                                    )
+                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Text(
+                                            favorites.first().title,
+                                            color = Color.White,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            favorites.first().artist,
+                                            color = Color.White.copy(alpha = 0.6f),
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        itemsIndexed(viewModel.playlists, key = { _, p -> p.id }) { index, playlist ->
+                            Box(
+                                Modifier
+                                    .size(104.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                tileColors[index % tileColors.size],
+                                                Color(0xFF1C1C1E)
+                                            )
+                                        )
+                                    )
+                                    .clickable { viewModel.playInOrder(viewModel.songsIn(playlist)) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    playlist.name,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun QuickCard(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun RoundButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(38.dp).liquidGlass(CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, description, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun Chip(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        modifier
-            .height(68.dp)
-            .liquidGlass(RoundedCornerShape(24.dp))
+        Modifier
+            .height(34.dp)
+            .liquidGlass(RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
         Text(
             label,
             color = Color.White,
-            fontSize = 15.sp,
+            fontSize = 13.sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 12.dp)
+            modifier = Modifier.padding(start = 7.dp)
         )
     }
 }
@@ -660,33 +788,71 @@ private fun MiniPlayer(
     cover: Bitmap?,
     onOpen: () -> Unit
 ) {
-    Row(
+    val progress = if (viewModel.duration > 0) {
+        (viewModel.position.toFloat() / viewModel.duration).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    Column(
         Modifier
             .padding(start = 12.dp, end = 12.dp, top = 8.dp)
             .fillMaxWidth()
-            .liquidGlass(RoundedCornerShape(24.dp))
+            .liquidGlass(RoundedCornerShape(20.dp))
             .clickable { onOpen() }
-            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Artwork(cover, Modifier.size(44.dp), corner = 12.dp)
-        Column(Modifier.weight(1f).padding(start = 12.dp)) { SongText(title, artist) }
-        IconButton(onClick = viewModel::togglePlay) {
-            Icon(
-                if (viewModel.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                "Putar atau jeda",
-                tint = Color.White,
-                modifier = Modifier.size(32.dp)
-            )
+        Row(
+            Modifier.padding(start = 10.dp, top = 8.dp, bottom = 6.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Artwork(cover, Modifier.size(44.dp), corner = 10.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    artist,
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onOpen) {
+                Icon(
+                    Icons.Rounded.Lyrics,
+                    "Lirik",
+                    tint = Color.White.copy(alpha = 0.7f),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            IconButton(onClick = viewModel::togglePlay) {
+                Icon(
+                    if (viewModel.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    "Putar atau jeda",
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+            IconButton(onClick = viewModel::next) {
+                Icon(
+                    Icons.Rounded.FastForward,
+                    "Berikutnya",
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
         }
-        IconButton(onClick = viewModel::next) {
-            Icon(
-                Icons.Rounded.SkipNext,
-                "Berikutnya",
-                tint = Color.White,
-                modifier = Modifier.size(32.dp)
-            )
-        }
+        Box(
+            Modifier
+                .fillMaxWidth(progress)
+                .height(2.dp)
+                .background(Color.White.copy(alpha = 0.7f))
+        )
     }
 }
 
@@ -695,6 +861,7 @@ private class TabItem(val label: String, val icon: ImageVector)
 private val bottomTabs = listOf(
     TabItem("Beranda", Icons.Rounded.Home),
     TabItem("Cari", Icons.Rounded.Search),
+    TabItem("Lagu", Icons.Rounded.MusicNote),
     TabItem("Pustaka", Icons.Rounded.LibraryMusic)
 )
 
@@ -727,9 +894,10 @@ private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
                     tween(250),
                     label = "tint"
                 )
+                val grow by animateFloatAsState(if (on) 1.7f else 1f, tween(300), label = "grow")
                 Box(
                     Modifier
-                        .weight(1f)
+                        .weight(grow)
                         .height(44.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = glow))
