@@ -35,7 +35,12 @@ val LocalLook = compositionLocalOf { Look() }
 
 fun Modifier.liquidGlass(shape: Shape): Modifier = composed {
     val look = LocalLook.current
-    if (look.theme == 5) return@composed this.clip(shape).background(Color(0xFF1C1C1E))
+    if (look.theme == 5) {
+        return@composed this
+            .clip(shape)
+            .background(Color(0xFF1C1C1E))
+            .border(1.dp, Color.White.copy(alpha = 0.07f), shape)
+    }
     val strength = look.glass
     fun a(value: Float) = (value * strength).coerceIn(0f, 1f)
     this
