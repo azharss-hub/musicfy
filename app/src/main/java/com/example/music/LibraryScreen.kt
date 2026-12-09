@@ -134,6 +134,7 @@ private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPe
     var query by rememberSaveable { mutableStateOf("") }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showStats by rememberSaveable { mutableStateOf(false) }
+    var openLyrics by remember { mutableStateOf(false) }
     var arranging by remember { mutableStateOf(false) }
     var menuSong by remember { mutableStateOf<Song?>(null) }
     val openPlaylist =
@@ -311,7 +312,15 @@ private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPe
             }
             viewModel.current?.let { item ->
                 MiniPlayer(viewModel, item.mediaMetadata.title?.toString() ?: "",
-                    item.mediaMetadata.artist?.toString() ?: "", cover) { showPlayer = true }
+                    item.mediaMetadata.artist?.toString() ?: "", cover,
+                    onLyrics = {
+                        openLyrics = true
+                        showPlayer = true
+                    }
+                ) {
+                    openLyrics = false
+                    showPlayer = true
+                }
             }
             TabBar(page) {
                 page = it
@@ -330,7 +339,11 @@ private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPe
             enter = slideInVertically { it },
             exit = slideOutVertically { it }
         ) {
-            PlayerScreen(viewModel, cover, background, onMore, onClose = { showPlayer = false })
+            PlayerScreen(
+                viewModel, cover, background, onMore,
+                startInLyrics = openLyrics,
+                onClose = { showPlayer = false }
+            )
         }
         menuSong?.let { song ->
             SongMenu(
@@ -786,6 +799,7 @@ private fun MiniPlayer(
     title: String,
     artist: String,
     cover: Bitmap?,
+    onLyrics: () -> Unit,
     onOpen: () -> Unit
 ) {
     val progress = if (viewModel.duration > 0) {
@@ -822,7 +836,7 @@ private fun MiniPlayer(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onOpen) {
+            IconButton(onClick = onLyrics) {
                 Icon(
                     Icons.Rounded.Lyrics,
                     "Lirik",
