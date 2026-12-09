@@ -102,7 +102,7 @@ fun SettingsScreen(
                     item {
                         ChoiceRow(
                             "Tema latar",
-                            listOf("Warna cover", "AMOLED hitam", "Abu gelap", "Gradien terang", "Gradien hitam"),
+                            listOf("Warna cover", "AMOLED hitam", "Abu gelap", "Gradien terang", "Gradien hitam", "Minimalis"),
                             s.theme,
                             s::updateTheme
                         )
