@@ -87,6 +87,7 @@ fun PlayerScreen(
     cover: Bitmap?,
     background: Brush,
     onMore: (Song) -> Unit,
+    startInLyrics: Boolean = false,
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -97,7 +98,7 @@ fun PlayerScreen(
         spring(dampingRatio = 0.7f, stiffness = 300f),
         label = "cover"
     )
-    var mode by rememberSaveable { mutableStateOf(COVER) }
+    var mode by rememberSaveable { mutableStateOf(if (startInLyrics) LYRICS else COVER) }
     var full by rememberSaveable { mutableStateOf(false) }
     var dragging by remember { mutableStateOf<Float?>(null) }
     var sleepDialog by remember { mutableStateOf(false) }
