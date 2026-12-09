@@ -3,7 +3,9 @@ package com.example.music.ui
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
@@ -86,20 +88,23 @@ fun SongList(
             }
         }
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { viewModel.play(songs, index) }
-                    .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Artwork(rememberArtwork(song.uri, 160), Modifier.size(52.dp))
-                Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    SongText(song.title, song.artist)
+            Column(Modifier.fillMaxWidth().clickable { viewModel.play(songs, index) }) {
+                Row(
+                    Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Artwork(rememberArtwork(song.uri, 160), Modifier.size(48.dp), corner = 8.dp)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        SongText(song.title, song.artist)
+                    }
+                    IconButton(onClick = { onMore(song) }) {
+                        Icon(Icons.Rounded.MoreHoriz, "Menu", tint = Color.White)
+                    }
                 }
-                IconButton(onClick = { onMore(song) }) {
-                    Icon(Icons.Rounded.MoreHoriz, "Menu", tint = Color.White)
-                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 82.dp, end = 20.dp),
+                    color = Color.White.copy(alpha = 0.08f)
+                )
             }
         }
     }
@@ -107,7 +112,10 @@ fun SongList(
  
 @Composable
 fun GlassButton(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = modifier.liquidGlass(RoundedCornerShape(24.dp))) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.height(46.dp).liquidGlass(RoundedCornerShape(14.dp))
+    ) {
         Icon(icon, contentDescription = null, tint = Color.White)
         Spacer(Modifier.width(8.dp))
         Text(label, color = Color.White, fontSize = 15.sp)
@@ -116,11 +124,18 @@ fun GlassButton(icon: ImageVector, label: String, modifier: Modifier, onClick: (
  
 @Composable
 fun SongText(title: String, artist: String) {
-    Text(title, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(
+        title,
+        color = Color.White,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
     Text(
         artist,
-        color = Color.White.copy(alpha = 0.6f),
-        fontSize = 13.sp,
+        color = Color.White.copy(alpha = 0.55f),
+        fontSize = 14.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
@@ -177,10 +192,10 @@ fun SongMenu(
                     if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     if (favorite) "Hapus dari favorit" else "Tambah ke favorit"
                 ) { done { viewModel.toggleFavorite(song.id) } }
-                if (playlist != null) {
                 MenuRow(Icons.Rounded.VisibilityOff, "Sembunyikan lagu") {
                     done { viewModel.hideSong(song.id) }
                 }
+                if (playlist != null) {
                     MenuRow(Icons.Rounded.Delete, "Hapus dari ${playlist.name}") {
                         done { viewModel.removeFromPlaylist(playlist.id, song.id) }
                     }
