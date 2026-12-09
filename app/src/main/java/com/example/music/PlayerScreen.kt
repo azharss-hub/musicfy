@@ -1,6 +1,26 @@
 package com.example.music.ui
 
 import android.app.Activity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import android.content.Intent
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.VolumeMute
@@ -97,6 +117,8 @@ fun PlayerScreen(
     background: Brush,
     onMore: (Song) -> Unit,
     startInLyrics: Boolean = false,
+    onAlbum: (Song) -> Unit = {},
+    onArtist: (Song) -> Unit = {},
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
@@ -166,33 +188,7 @@ fun PlayerScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Box {
-                    RoundIcon(Icons.Rounded.MoreHoriz, "Menu") { menu = true }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Layar penuh lirik") },
-                            onClick = {
-                                menu = false
-                                mode = LYRICS
-                                full = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Geser waktu lirik") },
-                            onClick = {
-                                menu = false
-                                offsetDialog = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Menu lagu") },
-                            onClick = {
-                                menu = false
-                                viewModel.songs.find { it.id == id }?.let(onMore)
-                            }
-                        )
-                    }
-                }
+                RoundIcon(Icons.Rounded.MoreHoriz, "Menu") { menu = true }
             }
             Box(
                 Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp),
@@ -322,6 +318,31 @@ fun PlayerScreen(
                 Icon(Icons.Rounded.VolumeUp, null, tint = faded, modifier = Modifier.size(20.dp))
             }
         }
+        val current = viewModel.songs.find { it.id == id }
+        AnimatedVisibility(
+            visible = menu,
+            enter = fadeIn() + slideInVertically { it / 3 },
+            exit = fadeOut() + slideOutVertically { it / 3 }
+        ) {
+            SongSheet(
+                viewModel = viewModel,
+                song = current,
+                cover = cover,
+                title = item.mediaMetadata.title?.toString() ?: "",
+                artist = item.mediaMetadata.artist?.toString() ?: "",
+                onDismiss = { menu = false },
+                onFullLyrics = {
+                    mode = LYRICS
+                    full = true
+                },
+                onQueue = { mode = QUEUE },
+                onSleep = { sleepDialog = true },
+                onOffset = { offsetDialog = true },
+                onAlbum = { current?.let(onAlbum) },
+                onArtist = { current?.let(onArtist) },
+                onPlaylist = { current?.let(onMore) }
+            )
+        }
     }
     if (sleepDialog) SleepDialog(viewModel) { sleepDialog = false }
     if (offsetDialog && id != null) OffsetDialog(viewModel, id) { offsetDialog = false }
@@ -357,6 +378,215 @@ private fun ModeButton(icon: ImageVector, label: String, active: Boolean, onClic
             tint = if (active) Color.White else Color.White.copy(alpha = 0.6f),
             modifier = Modifier.size(24.dp)
         )
+    }
+}
+
+@Composable
+private fun SongSheet(
+    viewModel: PlayerViewModel,
+    song: Song?,
+    cover: Bitmap?,
+    title: String,
+    artist: String,
+    onDismiss: () -> Unit,
+    onFullLyrics: () -> Unit,
+    onQueue: () -> Unit,
+    onSleep: () -> Unit,
+    onOffset: () -> Unit,
+    onAlbum: () -> Unit,
+    onArtist: () -> Unit,
+    onPlaylist: () -> Unit
+) {
+    val context = LocalContext.current
+    val none = remember { MutableInteractionSource() }
+    val favorite = song != null && song.id in viewModel.favorites
+    fun run(action: () -> Unit) {
+        onDismiss()
+        action()
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.4f))
+            .clickable(interactionSource = none, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 680.dp)
+                .background(
+                    Color(0xF2222226),
+                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                )
+                .clickable(interactionSource = none, indication = null) {}
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp)
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 10.dp, bottom = 10.dp)
+                    .size(width = 40.dp, height = 5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.3f))
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Artwork(cover, Modifier.size(58.dp), corner = 8.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(
+                        title,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        artist,
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                RoundIcon(Icons.Rounded.Close, "Tutup", onClick = onDismiss)
+            }
+            HorizontalDivider(
+                Modifier.padding(top = 8.dp),
+                color = Color.White.copy(alpha = 0.1f)
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SheetTile(
+                    if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    if (favorite) "Hapus favorit" else "Sukai",
+                    Modifier.weight(1f)
+                ) { song?.let { viewModel.toggleFavorite(it.id) } }
+                SheetTile(Icons.Rounded.Share, "Bagikan", Modifier.weight(1f)) {
+                    song?.let {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "audio/*"
+                            putExtra(Intent.EXTRA_STREAM, it.uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(send, "Bagikan lagu"))
+                    }
+                }
+                SheetTile(Icons.Rounded.SkipNext, "Putar berikutnya", Modifier.weight(1f)) {
+                    run { song?.let { viewModel.playNext(it) } }
+                }
+                SheetTile(Icons.AutoMirrored.Rounded.QueueMusic, "Tambah antrean", Modifier.weight(1f)) {
+                    run { song?.let { viewModel.addToQueue(it) } }
+                }
+            }
+            Column(
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+            ) {
+                SheetRow(Icons.Rounded.Lyrics, "Lirik Layar Penuh", badge = "Baru") { run(onFullLyrics) }
+                SheetRow(Icons.AutoMirrored.Rounded.QueueMusic, "Antrean Putar") { run(onQueue) }
+                SheetRow(
+                    Icons.Rounded.Bedtime,
+                    "Pengatur Waktu Tidur (Sleep Timer)",
+                    subtitle = if (viewModel.sleep != 0L) "Aktif" else "Mati / Atur waktu"
+                ) { run(onSleep) }
+                SheetRow(Icons.Rounded.Album, "Lihat Album") { run(onAlbum) }
+                SheetRow(Icons.Rounded.Person, "Lihat Artis") { run(onArtist) }
+                SheetRow(Icons.AutoMirrored.Rounded.PlaylistAdd, "Tambah ke Playlist") { run(onPlaylist) }
+                SheetRow(Icons.Rounded.Schedule, "Geser Waktu Lirik") { run(onOffset) }
+                SheetRow(Icons.Rounded.VisibilityOff, "Sembunyikan Lagu", last = true) {
+                    run { song?.let { viewModel.hideSong(it.id) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetTile(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .height(78.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.1f))
+            .clickable(onClick = onClick)
+            .padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Text(
+            label,
+            color = Color.White,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            lineHeight = 14.sp,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun SheetRow(
+    icon: ImageVector,
+    text: String,
+    subtitle: String? = null,
+    badge: String? = null,
+    last: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text, color = Color.White, fontSize = 16.sp)
+                    if (badge != null) {
+                        Text(
+                            badge,
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 11.sp,
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.White.copy(alpha = 0.15f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (subtitle != null) {
+                    Text(subtitle, color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
+                }
+            }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                null,
+                tint = Color.White.copy(alpha = 0.4f),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        if (!last) {
+            HorizontalDivider(
+                Modifier.padding(start = 56.dp),
+                color = Color.White.copy(alpha = 0.1f)
+            )
+        }
     }
 }
 
