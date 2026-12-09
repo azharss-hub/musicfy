@@ -15,7 +15,7 @@ class AppSettings(context: Context) {
     private val lyricPrefs = context.getSharedPreferences("lyrics", Context.MODE_PRIVATE)
 
     // 0 = cover, 1 = AMOLED black, 2 = dark gray, 3 = light gradient, 4 = black gradient, 5 = minimal flat
-    var theme by mutableIntStateOf(prefs.getInt("theme", 0))
+    var theme by mutableIntStateOf(prefs.getInt("theme", 5))
         private set
 
     // 0 = no blur and glass, 1 = normal, 1.5 = strongest
@@ -120,7 +120,7 @@ class AppSettings(context: Context) {
 
     // Appearance and lyrics display only. Songs, playlists and folders stay.
     fun reset() {
-        updateTheme(0)
+        updateTheme(5)
         updateGlass(1f)
         updateLyricSize(1)
         updateWordSync(true)
@@ -141,7 +141,7 @@ class AppSettings(context: Context) {
     }
 
     fun load(json: JSONObject) {
-        updateTheme(json.optInt("theme", 0))
+        updateTheme(json.optInt("theme", 5))
         updateGlass(json.optDouble("glass", 1.0).toFloat())
         updateLyricSize(json.optInt("lyricSize", 1))
         updateWordSync(json.optBoolean("wordSync", true))
