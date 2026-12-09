@@ -2,6 +2,14 @@ package com.example.music.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -26,7 +34,9 @@ data class Look(val theme: Int = 0, val glass: Float = 1f)
 val LocalLook = compositionLocalOf { Look() }
 
 fun Modifier.liquidGlass(shape: Shape): Modifier = composed {
-    val strength = LocalLook.current.glass
+    val look = LocalLook.current
+    if (look.theme == 5) return@composed this.clip(shape).background(Color(0xFF1C1C1E))
+    val strength = look.glass
     fun a(value: Float) = (value * strength).coerceIn(0f, 1f)
     this
         .clip(shape)
@@ -58,16 +68,17 @@ fun GlassBackground(cover: Bitmap?, brush: Brush) {
     when (look.theme) {
         1 -> Box(Modifier.fillMaxSize().background(Color.Black))
         2 -> Box(Modifier.fillMaxSize().background(Color(0xFF1C1C1E)))
-        3 -> Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFF7FB8FF), Color(0xFF9B8CFF), Color(0xFFF2A7D8)))
-            )
+        3 -> Blobs(
+            base = listOf(Color(0xFF5E8BFF), Color(0xFF9B6BFF)),
+            blobs = listOf(Color(0xFFFF8FD0), Color(0xFF6FE7FF), Color(0xFFFFC27A), Color(0xFFB78CFF)),
+            strength = look.glass
         )
-        4 -> Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFF2B2B30), Color(0xFF000000)))
-            )
+        4 -> Blobs(
+            base = listOf(Color(0xFF0A0A0C), Color(0xFF000000)),
+            blobs = listOf(Color(0xFF3A4BFF), Color(0xFF8A3CFF), Color(0xFF1FB6A6), Color(0xFF555566)),
+            strength = look.glass * 0.7f
         )
+        5 -> Box(Modifier.fillMaxSize().background(Color.Black))
         else -> {
             val soft = remember(cover) {
                 cover?.let {
@@ -87,6 +98,55 @@ fun GlassBackground(cover: Bitmap?, brush: Brush) {
                     )
                 }
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+            }
+        }
+    }
+}
+
+// Soft color blobs that drift slowly and fade in and out behind everything.
+@Composable
+private fun Blobs(base: List<Color>, blobs: List<Color>, strength: Float) {
+    val transition = rememberInfiniteTransition(label = "blobs")
+    val homes = listOf(Offset(0.2f, 0.2f), Offset(0.8f, 0.35f), Offset(0.3f, 0.75f), Offset(0.85f, 0.85f))
+    val xs = blobs.indices.map { i ->
+        transition.animateFloat(
+            0f, 1f,
+            infiniteRepeatable(tween(15000 + i * 4000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "x$i"
+        )
+    }
+    val ys = blobs.indices.map { i ->
+        transition.animateFloat(
+            0f, 1f,
+            infiniteRepeatable(tween(19000 + i * 3500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "y$i"
+        )
+    }
+    val fades = blobs.indices.map { i ->
+        transition.animateFloat(
+            0f, 1f,
+            infiniteRepeatable(tween(9000 + i * 2500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "a$i"
+        )
+    }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(base))) {
+        Canvas(Modifier.fillMaxSize()) {
+            val radius = size.width * 0.75f
+            blobs.forEachIndexed { i, color ->
+                val center = Offset(
+                    size.width * (homes[i].x + 0.3f * (xs[i].value - 0.5f)),
+                    size.height * (homes[i].y + 0.25f * (ys[i].value - 0.5f))
+                )
+                val alpha = ((0.15f + 0.6f * fades[i].value) * strength).coerceIn(0f, 1f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(color.copy(alpha = alpha), Color.Transparent),
+                        center = center,
+                        radius = radius
+                    ),
+                    radius = radius,
+                    center = center
+                )
             }
         }
     }
