@@ -6,10 +6,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
  
+    android:name=".LuminaApp"
     <application
         android:label="Lumina"
         android:icon="@drawable/ic_logo"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity
+    android:name=".CrashActivity"
+    android:exported="false"
+    android:process=":crash" />
         <activity
             android:name=".MainActivity"
             android:theme="@style/Theme.Lumina.Splash"
