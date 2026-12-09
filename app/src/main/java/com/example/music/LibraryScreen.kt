@@ -342,6 +342,18 @@ private fun LibraryContent(viewModel: PlayerViewModel, granted: Boolean, onAskPe
             PlayerScreen(
                 viewModel, cover, background, onMore,
                 startInLyrics = openLyrics,
+                onAlbum = {
+                    showPlayer = false
+                    page = 3
+                    tab = 1
+                    openKey = it.albumId.toString()
+                },
+                onArtist = {
+                    showPlayer = false
+                    page = 3
+                    tab = 2
+                    openKey = it.artist
+                },
                 onClose = { showPlayer = false }
             )
         }
