@@ -1,6 +1,15 @@
 package com.example.music.ui
 
 import android.app.Activity
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.VolumeMute
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
+import android.media.AudioManager
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -114,108 +123,51 @@ fun PlayerScreen(
     val faded = Color.White.copy(alpha = 0.6f)
     val off = Color.White.copy(alpha = 0.35f)
 
+    val context = LocalContext.current
+    val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat().coerceAtLeast(1f)
+    var volume by remember {
+        mutableStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat())
+    }
+    fun setVolume(value: Float) {
+        volume = value
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, value.toInt(), 0)
+    }
+    val album = item.mediaMetadata.albumTitle?.toString()?.takeIf { it.isNotBlank() }
+        ?: item.mediaMetadata.artist?.toString() ?: ""
+
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
         GlassBackground(cover, background)
         Column(
-            Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 28.dp),
+            Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PlayerButton(Icons.Rounded.KeyboardArrowDown, "Tutup", 32.dp, onClick = onClose)
-            }
-            Box(
-                Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                when (mode) {
-                    LYRICS -> LyricsView(viewModel, Modifier.fillMaxSize())
-                    QUEUE -> QueueView(viewModel)
-                    else -> Artwork(
-                        cover, Modifier.aspectRatio(1f).scale(coverScale), corner = 24.dp
+                RoundIcon(Icons.Rounded.KeyboardArrowDown, "Tutup", onClick = onClose)
+                Column(
+                    Modifier.weight(1f).padding(horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "SEDANG DIPUTAR",
+                        color = faded,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        album,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    item.mediaMetadata.title?.toString() ?: "",
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    item.mediaMetadata.artist?.toString() ?: "",
-                    color = faded,
-                    fontSize = 18.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            ThinSeekBar(
-                value = shown,
-                max = max,
-                onDrag = { dragging = it },
-                onSeek = {
-                    viewModel.seekTo(it.toLong())
-                    dragging = null
-                }
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime(shown.toLong()), color = faded, fontSize = 12.sp)
-                Text(formatTime(viewModel.duration), color = faded, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .liquidGlass(RoundedCornerShape(36.dp))
-                    .padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PlayerButton(
-                    Icons.Rounded.Shuffle, "Acak",
-                    tint = if (viewModel.shuffle) Color.White else off,
-                    onClick = viewModel::toggleShuffle
-                )
-                PlayerButton(
-                    Icons.Rounded.SkipPrevious, "Sebelumnya", 40.dp,
-                    onClick = viewModel::previous
-                )
-                PlayerButton(
-                    if (viewModel.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    "Putar atau jeda", 52.dp,
-                    onClick = viewModel::togglePlay
-                )
-                PlayerButton(Icons.Rounded.SkipNext, "Berikutnya", 40.dp, onClick = viewModel::next)
-                PlayerButton(
-                    if (viewModel.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne
-                    else Icons.Rounded.Repeat,
-                    "Ulangi",
-                    tint = if (viewModel.repeatMode == Player.REPEAT_MODE_OFF) off else Color.White,
-                    onClick = viewModel::cycleRepeat
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PlayerButton(
-                    Icons.Rounded.Lyrics, "Lirik",
-                    tint = if (mode == LYRICS) Color.White else off
-                ) { mode = if (mode == LYRICS) COVER else LYRICS }
-                if (id != null) {
-                    PlayerButton(
-                        if (id in viewModel.favorites) Icons.Rounded.Star
-                        else Icons.Rounded.StarBorder,
-                        "Favorit"
-                    ) { viewModel.toggleFavorite(id) }
-                }
-                                Box {
-                    PlayerButton(Icons.Rounded.MoreHoriz, "Menu") { menu = true }
+                Box {
+                    RoundIcon(Icons.Rounded.MoreHoriz, "Menu") { menu = true }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
                             text = { Text("Layar penuh lirik") },
@@ -233,22 +185,6 @@ fun PlayerScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = {
-                                Text(if (viewModel.sleep != 0L) "Sleep timer (aktif)" else "Sleep timer")
-                            },
-                            onClick = {
-                                menu = false
-                                sleepDialog = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (mode == QUEUE) "Tutup antrean" else "Antrean") },
-                            onClick = {
-                                menu = false
-                                mode = if (mode == QUEUE) COVER else QUEUE
-                            }
-                        )
-                        DropdownMenuItem(
                             text = { Text("Menu lagu") },
                             onClick = {
                                 menu = false
@@ -258,11 +194,170 @@ fun PlayerScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Box(
+                Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                when (mode) {
+                    LYRICS -> LyricsView(viewModel, Modifier.fillMaxSize())
+                    QUEUE -> QueueView(viewModel)
+                    else -> Artwork(
+                        cover,
+                        Modifier
+                            .aspectRatio(1f)
+                            .scale(coverScale)
+                            .shadow(24.dp, RoundedCornerShape(24.dp)),
+                        corner = 24.dp
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        item.mediaMetadata.title?.toString() ?: "",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        item.mediaMetadata.artist?.toString() ?: "",
+                        color = faded,
+                        fontSize = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (id != null) {
+                    Spacer(Modifier.width(12.dp))
+                    RoundIcon(
+                        if (id in viewModel.favorites) Icons.Rounded.Star
+                        else Icons.Rounded.StarBorder,
+                        "Favorit"
+                    ) { viewModel.toggleFavorite(id) }
+                }
+            }
+            ThinSeekBar(
+                value = shown,
+                max = max,
+                onDrag = { dragging = it },
+                onSeek = {
+                    viewModel.seekTo(it.toLong())
+                    dragging = null
+                }
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatTime(shown.toLong()), color = faded, fontSize = 12.sp)
+                Text(formatTime(viewModel.duration), color = faded, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PlayerButton(
+                    Icons.Rounded.Shuffle, "Acak", 24.dp,
+                    tint = if (viewModel.shuffle) Color.White else off,
+                    onClick = viewModel::toggleShuffle
+                )
+                PlayerButton(
+                    Icons.Rounded.SkipPrevious, "Sebelumnya", 40.dp,
+                    onClick = viewModel::previous
+                )
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable(onClick = viewModel::togglePlay),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (viewModel.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        "Putar atau jeda",
+                        tint = Color.Black,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+                PlayerButton(Icons.Rounded.SkipNext, "Berikutnya", 40.dp, onClick = viewModel::next)
+                PlayerButton(
+                    if (viewModel.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne
+                    else Icons.Rounded.Repeat,
+                    "Ulangi", 24.dp,
+                    tint = if (viewModel.repeatMode == Player.REPEAT_MODE_OFF) off else Color.White,
+                    onClick = viewModel::cycleRepeat
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ModeButton(Icons.Rounded.Lyrics, "Lirik", mode == LYRICS) {
+                    mode = if (mode == LYRICS) COVER else LYRICS
+                }
+                ModeButton(Icons.Rounded.Bedtime, "Sleep timer", viewModel.sleep != 0L) {
+                    sleepDialog = true
+                }
+                ModeButton(Icons.AutoMirrored.Rounded.QueueMusic, "Antrean", mode == QUEUE) {
+                    mode = if (mode == QUEUE) COVER else QUEUE
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.VolumeMute, null, tint = faded, modifier = Modifier.size(20.dp))
+                Box(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    ThinSeekBar(
+                        value = volume,
+                        max = maxVolume,
+                        onDrag = { setVolume(it) },
+                        onSeek = { setVolume(it) }
+                    )
+                }
+                Icon(Icons.Rounded.VolumeUp, null, tint = faded, modifier = Modifier.size(20.dp))
+            }
         }
     }
     if (sleepDialog) SleepDialog(viewModel) { sleepDialog = false }
     if (offsetDialog && id != null) OffsetDialog(viewModel, id) { offsetDialog = false }
+}
+
+@Composable
+private fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.18f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, label, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun ModeButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(46.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = if (active) 0.22f else 0f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            label,
+            tint = if (active) Color.White else Color.White.copy(alpha = 0.6f),
+            modifier = Modifier.size(24.dp)
+        )
+    }
 }
 
 // Thin bar that gets slightly thicker while dragging, like Apple Music.
