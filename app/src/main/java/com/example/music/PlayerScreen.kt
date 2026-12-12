@@ -807,7 +807,7 @@ private fun FullLyrics(
         }
     }
     val tiny = remember(cover) {
-        cover?.let { Bitmap.createScaledBitmap(it, 24, 24, true).asImageBitmap() }
+        cover?.let { softBlur(it).asImageBitmap() }
     }
     val white = bg == 1
     val fg = if (white) Color(0xFF111111) else Color.White
@@ -828,10 +828,10 @@ private fun FullLyrics(
                     tiny, null,
                     Modifier.fillMaxSize(),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    alpha = 0.7f,
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
+                    alpha = 0.85f,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High
                 )
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
             } else GlassBackground(cover, background)
         }
         // On the white background the white lyrics are flipped to dark.
