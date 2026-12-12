@@ -18,7 +18,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +49,14 @@ import androidx.compose.ui.window.Dialog
 import com.example.music.PlayerViewModel
 import kotlin.math.roundToInt
 
+private val pageTitles = listOf(
+    "Setelan", "Lagu disembunyikan", "Tampilan", "Musik dan Perpustakaan", "Lirik", "Data", "Tentang"
+)
+private val themeNames = listOf(
+    "Warna cover", "AMOLED hitam", "Abu gelap", "Gradien terang", "Gradien hitam",
+    "Minimalis (bawaan)", "Minimalis terang"
+)
+
 @Composable
 fun SettingsScreen(
     viewModel: PlayerViewModel,
@@ -51,7 +67,15 @@ fun SettingsScreen(
     val context = LocalContext.current
     var page by remember { mutableIntStateOf(0) }
     var confirmReset by remember { mutableStateOf(false) }
-    BackHandler { if (page != 0) page = 0 else onClose() }
+    var folderDialog by remember { mutableStateOf(false) }
+    fun back() {
+        when (page) {
+            0 -> onClose()
+            1 -> page = 3
+            else -> page = 0
+        }
+    }
+    BackHandler { back() }
 
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -73,6 +97,9 @@ fun SettingsScreen(
             s.updateLyricsFolder(uri.toString())
         }
     }
+    val musicPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) viewModel.addFolderFromTree(uri) }
     val backupPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if (uri != null) viewModel.backup(uri) }
@@ -80,16 +107,19 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) viewModel.restore(uri) }
 
+    val folderSummary = if (viewModel.selectedFolders.isEmpty()) "Semua folder"
+    else "${viewModel.selectedFolders.size} folder dipilih"
+
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
         GlassBackground(null, background)
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { if (page != 0) page = 0 else onClose() }) {
-                    Icon(Icons.Rounded.ArrowBackIosNew, "Kembali", tint = Color.White)
+                IconButton(onClick = { back() }) {
+                    Icon(Icons.Rounded.ArrowBackIosNew, "Kembali", tint = ink())
                 }
                 Text(
-                    if (page == 0) "Setelan" else "Lagu disembunyikan",
-                    color = Color.White,
+                    pageTitles[page],
+                    color = ink(),
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -98,120 +128,130 @@ fun SettingsScreen(
                 HiddenList(viewModel)
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    item { Header("Tampilan") }
-                    item {
-                        ChoiceRow(
-                            "Tema latar",
-                            listOf("Warna cover", "AMOLED hitam", "Abu gelap", "Gradien terang", "Gradien hitam", "Minimalis (bawaan)"),
-                            s.theme,
-                            s::updateTheme
-                        )
-                    }
-                    item { SliderRow("Intensitas blur dan glass", s.glass, 0f..1.5f, s::updateGlass) }
-                    item {
-                        ChoiceRow(
-                            "Ukuran teks lirik",
-                            listOf("Kecil", "Sedang", "Besar"),
-                            s.lyricSize,
-                            s::updateLyricSize
-                        )
-                    }
-                    item {
-                        ChoiceRow(
-                            "Mode lirik",
-                            listOf("Per kata", "Per baris"),
-                            if (s.wordSync) 0 else 1
-                        ) { s.updateWordSync(it == 0) }
-                    }
-
-                    item { Header("Musik dan perpustakaan") }
-                    item {
-                        ChoiceRow(
-                            "Urutan daftar lagu",
-                            listOf("Judul", "Artis", "Terbaru"),
-                            s.sort,
-                            s::updateSort
-                        )
-                    }
-                    item {
-                        ActionRow("Lagu disembunyikan", "${s.hidden.size} lagu") { page = 1 }
-                    }
-                    item {
-                        Hint("Centang folder yang mau ditampilkan. Kalau kosong, semua folder dipakai.")
-                    }
-                    items(viewModel.folders, key = { it.first }) { (folder, count) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.toggleFolder(folder) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = folder in viewModel.selectedFolders,
-                                onCheckedChange = { viewModel.toggleFolder(folder) }
-                            )
-                            Column(Modifier.weight(1f)) {
-                                SongText(folder.substringAfterLast('/'), "$count lagu • $folder")
+                    when (page) {
+                        0 -> {
+                            item { SectionLink("Tampilan", Icons.Rounded.Palette, "Tampilan", "Tema, blur, ukuran teks, mode lirik") { page = 2 } }
+                            item { SectionLink("Musik dan Perpustakaan", Icons.Rounded.LibraryMusic, "Musik dan Perpustakaan", "Urutan lagu, folder musik, lagu tersembunyi") { page = 3 } }
+                            item { SectionLink("Lirik", Icons.Rounded.Mic, "Lirik", "Folder lirik, layar kunci, tetap menyala") { page = 4 } }
+                            item { SectionLink("Data", Icons.Rounded.Storage, "Data", "Backup, restore, cache, reset setelan") { page = 5 } }
+                            item { SectionLink("Tentang", Icons.Rounded.Info, "Tentang", "Versi $version") { page = 6 } }
+                        }
+                        2 -> {
+                            item { Header("Tema") }
+                            item {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(listOf(5, 6, 0, 1, 2, 3, 4)) { index ->
+                                        ThemeCard(index, themeNames[index], s.theme == index) {
+                                            s.updateTheme(index)
+                                        }
+                                    }
+                                }
+                            }
+                            // Flat themes have no glass, so the slider would do nothing.
+                            if (s.theme != 5 && s.theme != 6) {
+                                item { Header("Glass") }
+                                item {
+                                    Group {
+                                        SliderRow("Intensitas blur dan glass", s.glass, 0f..1.5f, s::updateGlass)
+                                    }
+                                }
+                            }
+                            item { Header("Lirik") }
+                            item {
+                                Group {
+                                    ChoiceRow("Ukuran teks lirik", listOf("Kecil", "Sedang", "Besar"), s.lyricSize, s::updateLyricSize)
+                                    ChoiceRow("Mode lirik", listOf("Per kata", "Per baris"), if (s.wordSync) 0 else 1) {
+                                        s.updateWordSync(it == 0)
+                                    }
+                                }
                             }
                         }
-                    }
-
-                    item { Header("Lirik") }
-                    item { ActionRow("Folder lirik", lyricsLabel) { lyricsPicker.launch(null) } }
-                    item {
-                        SwitchRow(
-                            "Tampil di layar kunci",
-                            "Aktif saat halaman lirik terbuka",
-                            viewModel.lockLyrics,
-                            viewModel::updateLockLyrics
-                        )
-                    }
-                    item {
-                        SwitchRow(
-                            "Layar tetap menyala",
-                            "Saat halaman lirik terbuka, lebih boros baterai",
-                            viewModel.keepScreenOn,
-                            viewModel::updateKeepScreenOn
-                        )
-                    }
-                    item {
-                        Hint("Geser waktu lirik per lagu: buka player, ketuk ⋯, pilih Geser waktu lirik.")
-                    }
-
-                    item { Header("Data") }
-                    item {
-                        ActionRow("Backup", "Simpan playlist, favorit, dan setelan ke file") {
-                            backupPicker.launch("lumina-backup.json")
+                        3 -> {
+                            item { Header("Urutan") }
+                            item {
+                                Group {
+                                    ChoiceRow("Urutan daftar lagu", listOf("Judul", "Artis", "Terbaru"), s.sort, s::updateSort)
+                                }
+                            }
+                            item { Header("Folder musik") }
+                            item {
+                                Group {
+                                    ActionRow("Pilih folder", folderSummary) { folderDialog = true }
+                                    Divider2()
+                                    ActionRow("Tambah folder", "Pilih folder dari penyimpanan HP") { musicPicker.launch(null) }
+                                    if (viewModel.selectedFolders.isNotEmpty()) {
+                                        Divider2()
+                                        ActionRow("Tampilkan semua folder", "Hapus semua pilihan folder") { viewModel.clearFolders() }
+                                    }
+                                }
+                            }
+                            if (viewModel.selectedFolders.isNotEmpty()) {
+                                item {
+                                    Spacer(Modifier.height(12.dp))
+                                    Group {
+                                        viewModel.selectedFolders.sorted().forEachIndexed { i, folder ->
+                                            if (i > 0) Divider2()
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Rounded.Folder, null, tint = ink().copy(alpha = 0.7f))
+                                                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                                    SongText(folder.substringAfterLast('/'), folder)
+                                                }
+                                                IconButton(onClick = { viewModel.toggleFolder(folder) }) {
+                                                    Icon(Icons.Rounded.Close, "Hapus", tint = ink().copy(alpha = 0.7f))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item { Header("Lainnya") }
+                            item {
+                                Group {
+                                    ActionRow("Lagu disembunyikan", "${s.hidden.size} lagu") { page = 1 }
+                                }
+                            }
                         }
-                    }
-                    item {
-                        ActionRow("Restore", "Pulihkan dari file backup") {
-                            restorePicker.launch(arrayOf("*/*"))
+                        4 -> {
+                            item {
+                                Group {
+                                    ActionRow("Folder lirik", lyricsLabel) { lyricsPicker.launch(null) }
+                                    Divider2()
+                                    SwitchRow("Tampil di layar kunci", "Aktif saat halaman lirik terbuka", viewModel.lockLyrics, viewModel::updateLockLyrics)
+                                    Divider2()
+                                    SwitchRow("Layar tetap menyala", "Saat halaman lirik terbuka, lebih boros baterai", viewModel.keepScreenOn, viewModel::updateKeepScreenOn)
+                                }
+                            }
+                            item { Hint("Geser waktu lirik per lagu: buka player, ketuk ⋯, pilih Geser waktu lirik.") }
                         }
-                    }
-                    item {
-                        ActionRow("Hapus cache cover", "Gambar dimuat ulang dari file lagu") {
-                            viewModel.clearCache()
+                        5 -> {
+                            item {
+                                Group {
+                                    ActionRow("Backup", "Simpan playlist, favorit, dan setelan ke file") { backupPicker.launch("lumina-backup.json") }
+                                    Divider2()
+                                    ActionRow("Restore", "Pulihkan dari file backup") { restorePicker.launch(arrayOf("*/*")) }
+                                    Divider2()
+                                    ActionRow("Hapus cache cover", "Gambar dimuat ulang dari file lagu") { viewModel.clearCache() }
+                                    Divider2()
+                                    ActionRow("Reset semua setelan", "Tampilan dan lirik kembali ke awal") { confirmReset = true }
+                                }
+                            }
                         }
-                    }
-                    item {
-                        ActionRow("Reset semua setelan", "Tampilan dan lirik kembali ke awal") {
-                            confirmReset = true
-                        }
-                    }
-
-                    item { Header("Tentang") }
-                    item { InfoRow("Versi", version) }
-                    item {
-                        InfoRow(
-                            "Jumlah lagu",
-                            "${viewModel.songs.size} tampil dari ${viewModel.totalSongs}"
-                        )
-                    }
-                    item {
-                        ActionRow("Scan ulang musik", "Cari lagu baru di HP") {
-                            viewModel.loadSongs(announce = true)
+                        else -> {
+                            item {
+                                Group {
+                                    InfoRow("Versi", version)
+                                    Divider2()
+                                    InfoRow("Jumlah lagu", "${viewModel.songs.size} tampil dari ${viewModel.totalSongs}")
+                                    Divider2()
+                                    ActionRow("Scan ulang musik", "Cari lagu baru di HP") { viewModel.loadSongs(announce = true) }
+                                }
+                            }
                         }
                     }
                 }
@@ -220,32 +260,181 @@ fun SettingsScreen(
 
         viewModel.notice?.let { message ->
             GlassDialog(viewModel::dismissNotice) {
-                Text(message, color = Color.White, fontSize = 16.sp)
+                Text(message, color = ink(), fontSize = 16.sp)
                 TextButton(
                     onClick = viewModel::dismissNotice,
                     modifier = Modifier.align(Alignment.End)
-                ) { Text("OK", color = Color.White) }
+                ) { Text("OK", color = ink()) }
+            }
+        }
+        if (folderDialog) {
+            GlassDialog({ folderDialog = false }) {
+                Text("Pilih folder", color = ink(), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Centang folder yang mau ditampilkan. Kalau kosong, semua folder dipakai.",
+                    color = ink().copy(alpha = 0.6f), fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
+                LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                    items(viewModel.folders, key = { it.first }) { (folder, count) ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { viewModel.toggleFolder(folder) }.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = folder in viewModel.selectedFolders,
+                                onCheckedChange = { viewModel.toggleFolder(folder) }
+                            )
+                            Column(Modifier.weight(1f)) {
+                                SongText(folder.substringAfterLast('/'), "$count lagu")
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.align(Alignment.End).padding(top = 8.dp)) {
+                    TextButton(onClick = { viewModel.clearFolders() }) {
+                        Text("Semua folder", color = ink().copy(alpha = 0.7f))
+                    }
+                    TextButton(onClick = { folderDialog = false }) { Text("Selesai", color = ink()) }
+                }
             }
         }
         if (confirmReset) {
             GlassDialog({ confirmReset = false }) {
-                Text("Reset setelan?", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Reset setelan?", color = ink(), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "Tema, glass, lirik, dan urutan kembali ke awal. Playlist, favorit, dan folder tidak berubah.",
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = ink().copy(alpha = 0.7f),
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
                 Row(Modifier.align(Alignment.End)) {
                     TextButton(onClick = { confirmReset = false }) {
-                        Text("Batal", color = Color.White.copy(alpha = 0.7f))
+                        Text("Batal", color = ink().copy(alpha = 0.7f))
                     }
                     TextButton(onClick = {
                         confirmReset = false
                         viewModel.resetSettings()
-                    }) { Text("Reset", color = Color.White) }
+                    }) { Text("Reset", color = ink()) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .liquidGlass(RoundedCornerShape(20.dp))
+            .padding(vertical = 4.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun Divider2() {
+    HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = ink().copy(alpha = 0.08f))
+}
+
+@Composable
+private fun SectionLink(
+    header: String,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Header(header)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .liquidGlass(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = ink().copy(alpha = 0.8f), modifier = Modifier.size(26.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(title, color = ink(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = ink().copy(alpha = 0.6f), fontSize = 13.sp)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = ink().copy(alpha = 0.5f))
+    }
+}
+
+// A small picture of what each theme looks like.
+@Composable
+private fun ThemeCard(index: Int, name: String, selected: Boolean, onClick: () -> Unit) {
+    val light = index == 3 || index == 6
+    val base = when (index) {
+        0 -> Color(0xFF1B2440)
+        2 -> Color(0xFF2A2A2E)
+        3, 6 -> Color.White
+        else -> Color.Black
+    }
+    val blobs = when (index) {
+        0 -> listOf(Color(0xFF3FA7A0), Color(0xFF8A5CFF))
+        3 -> listOf(Color(0xFF7FDDD3), Color(0xFF9CC9FF), Color(0xFFD6C6FF))
+        4 -> listOf(Color(0xFF3A4BFF), Color(0xFF8A3CFF), Color(0xFF1FB6A6))
+        else -> emptyList()
+    }
+    val fg = if (light) Color.Black else Color.White
+    val card = when (index) {
+        5 -> Color(0xFF1C1C1E)
+        6 -> Color(0xFFF2F2F7)
+        3 -> Color.White.copy(alpha = 0.75f)
+        else -> Color.White.copy(alpha = 0.14f)
+    }
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.width(104.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(104.dp, 150.dp)
+                .clip(shape)
+                .drawBehind {
+                    drawRect(base)
+                    val spots = listOf(Offset(0.2f, 0.2f), Offset(0.85f, 0.45f), Offset(0.4f, 0.9f))
+                    blobs.forEachIndexed { i, color ->
+                        val center = Offset(size.width * spots[i].x, size.height * spots[i].y)
+                        drawCircle(
+                            Brush.radialGradient(
+                                listOf(color.copy(alpha = if (index == 3) 0.6f else 0.7f), Color.Transparent),
+                                center = center, radius = size.width * 0.8f
+                            ),
+                            radius = size.width * 0.8f, center = center
+                        )
+                    }
+                }
+                .border(
+                    if (selected) 3.dp else 1.dp,
+                    if (selected) Color(0xFF0A84FF) else fg.copy(alpha = 0.15f),
+                    shape
+                )
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(9.dp)).background(fg.copy(alpha = 0.25f)))
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.size(62.dp, 7.dp).clip(CircleShape).background(fg.copy(alpha = 0.6f)))
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.size(40.dp, 6.dp).clip(CircleShape).background(fg.copy(alpha = 0.3f)))
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(8.dp)).background(card))
+            }
+            if (selected) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(8.dp).size(22.dp).clip(CircleShape).background(Color(0xFF0A84FF)),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
+            }
+        }
+        Text(
+            name, color = ink(), fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 2, modifier = Modifier.padding(top = 8.dp),
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+        )
     }
 }
 
@@ -254,7 +443,7 @@ private fun HiddenList(viewModel: PlayerViewModel) {
     val list = viewModel.hiddenSongs
     if (list.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Tidak ada lagu yang disembunyikan", color = Color.White)
+            Text("Tidak ada lagu yang disembunyikan", color = ink())
         }
         return
     }
@@ -266,7 +455,7 @@ private fun HiddenList(viewModel: PlayerViewModel) {
             ) {
                 Column(Modifier.weight(1f)) { SongText(song.title, song.artist) }
                 TextButton(onClick = { viewModel.showSong(song.id) }) {
-                    Text("Tampilkan", color = Color.White)
+                    Text("Tampilkan", color = ink())
                 }
             }
         }
@@ -277,7 +466,7 @@ private fun HiddenList(viewModel: PlayerViewModel) {
 private fun Header(text: String) {
     Text(
         text,
-        color = Color.White,
+        color = ink(),
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = 20.dp, top = 24.dp, bottom = 8.dp)
@@ -288,7 +477,7 @@ private fun Header(text: String) {
 private fun Hint(text: String) {
     Text(
         text,
-        color = Color.White.copy(alpha = 0.6f),
+        color = ink().copy(alpha = 0.6f),
         fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
     )
@@ -297,8 +486,8 @@ private fun Hint(text: String) {
 @Composable
 private fun InfoRow(title: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-        Text(title, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
-        Text(value, color = Color.White.copy(alpha = 0.6f), fontSize = 16.sp)
+        Text(title, color = ink(), fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Text(value, color = ink().copy(alpha = 0.6f), fontSize = 16.sp)
     }
 }
 
@@ -310,8 +499,8 @@ private fun ActionRow(title: String, detail: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
-        Text(title, color = Color.White, fontSize = 16.sp)
-        Text(detail, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+        Text(title, color = ink(), fontSize = 16.sp)
+        Text(detail, color = ink().copy(alpha = 0.6f), fontSize = 13.sp)
     }
 }
 
@@ -323,7 +512,7 @@ private fun ChoiceRow(
     onSelect: (Int) -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-        Text(title, color = Color.White, fontSize = 16.sp)
+        Text(title, color = ink(), fontSize = 16.sp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp)) {
             options.forEachIndexed { index, label ->
                 val shape = RoundedCornerShape(20.dp)
@@ -335,7 +524,7 @@ private fun ChoiceRow(
                 ) {
                     Text(
                         label,
-                        color = if (index == selected) Color.White else Color.White.copy(alpha = 0.6f)
+                        color = if (index == selected) ink() else ink().copy(alpha = 0.6f)
                     )
                 }
             }
@@ -353,8 +542,8 @@ private fun SliderRow(
     var temp by remember(value) { mutableFloatStateOf(value) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row {
-            Text(title, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Text("${(temp * 100).roundToInt()}%", color = Color.White.copy(alpha = 0.6f))
+            Text(title, color = ink(), fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text("${(temp * 100).roundToInt()}%", color = ink().copy(alpha = 0.6f))
         }
         Slider(
             value = temp,
@@ -362,9 +551,9 @@ private fun SliderRow(
             onValueChangeFinished = { onDone(temp) },
             valueRange = range,
             colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                thumbColor = ink(),
+                activeTrackColor = ink(),
+                inactiveTrackColor = ink().copy(alpha = 0.25f)
             )
         )
     }
@@ -382,8 +571,8 @@ private fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = Color.White, fontSize = 16.sp)
-            Text(detail, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+            Text(title, color = ink(), fontSize = 16.sp)
+            Text(detail, color = ink().copy(alpha = 0.6f), fontSize = 13.sp)
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
@@ -393,14 +582,16 @@ private fun SwitchRow(
 fun GlassDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(28.dp)
     Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Color(0xF01A1A22), shape)
-                .liquidGlass(shape)
-                .padding(24.dp),
-            content = content
-        )
+        DarkScope {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xF01A1A22), shape)
+                    .liquidGlass(shape)
+                    .padding(24.dp),
+                content = content
+            )
+        }
     }
 }
 
@@ -410,16 +601,16 @@ fun OffsetDialog(viewModel: PlayerViewModel, songId: Long, onDismiss: () -> Unit
     val s = viewModel.settings
     val current = s.offsets[songId] ?: 0L
     GlassDialog(onDismiss) {
-        Text("Geser waktu lirik", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Geser waktu lirik", color = ink(), fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(
             "Plus = lirik muncul lebih cepat. Minus = lebih lambat.",
-            color = Color.White.copy(alpha = 0.6f),
+            color = ink().copy(alpha = 0.6f),
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
         Text(
             "%+.1f detik".format(current / 1000f),
-            color = Color.White,
+            color = ink(),
             fontSize = 30.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp)
@@ -429,14 +620,14 @@ fun OffsetDialog(viewModel: PlayerViewModel, songId: Long, onDismiss: () -> Unit
                 TextButton(
                     onClick = { s.updateOffset(songId, current + step) },
                     modifier = Modifier.liquidGlass(RoundedCornerShape(16.dp))
-                ) { Text("%+.1f".format(step / 1000f), color = Color.White) }
+                ) { Text("%+.1f".format(step / 1000f), color = ink()) }
             }
         }
         Row(Modifier.align(Alignment.End).padding(top = 8.dp)) {
             TextButton(onClick = { s.updateOffset(songId, 0L) }) {
-                Text("Reset", color = Color.White.copy(alpha = 0.7f))
+                Text("Reset", color = ink().copy(alpha = 0.7f))
             }
-            TextButton(onClick = onDismiss) { Text("Selesai", color = Color.White) }
+            TextButton(onClick = onDismiss) { Text("Selesai", color = ink()) }
         }
     }
 }
