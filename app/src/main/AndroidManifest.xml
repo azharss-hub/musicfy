@@ -42,7 +42,9 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/lumina_widget_info" />
+        <service android:name=".FloatingLyricsService" android:exported="false" />
         </receiver>
     </application>
+<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 </manifest>
  
