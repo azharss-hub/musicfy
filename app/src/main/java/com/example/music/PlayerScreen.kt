@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.VolumeMute
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
@@ -39,6 +40,8 @@ import android.media.AudioManager
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -111,6 +114,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
+import com.example.music.FloatingLyricsService
 import com.example.music.PlayerViewModel
 import com.example.music.Song
 
@@ -524,6 +528,9 @@ private fun SongSheet(
                 SheetRow(Icons.Rounded.Album, "Lihat Album") { run(onAlbum) }
                 SheetRow(Icons.Rounded.Person, "Lihat Artis") { run(onArtist) }
                 SheetRow(Icons.AutoMirrored.Rounded.PlaylistAdd, "Tambah ke Playlist") { run(onPlaylist) }
+                SheetRow(Icons.Rounded.PictureInPictureAlt, "Pop-up Lirik") {
+                    run { openPopupLyrics(context) }
+                }
                 SheetRow(Icons.Rounded.Schedule, "Geser Waktu Lirik") { run(onOffset) }
                 SheetRow(Icons.Rounded.Share, "Bagikan Kartu Lagu", subtitle = "Gambar dengan latar pilihan") { run { onShareCard(0) } }
                 SheetRow(Icons.Rounded.FormatQuote, "Bagikan Lirik", subtitle = "Pilih baris, latar kustom") { run { onShareCard(1) } }
@@ -532,6 +539,20 @@ private fun SongSheet(
                 }
             }
         }
+    }
+}
+
+// Buka pop-up lirik, atau minta izin tampil di atas aplikasi lain dulu.
+private fun openPopupLyrics(context: Context) {
+    if (Settings.canDrawOverlays(context)) {
+        context.startService(Intent(context, FloatingLyricsService::class.java))
+    } else {
+        context.startActivity(
+            Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+        )
     }
 }
 
