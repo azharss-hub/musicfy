@@ -1,5 +1,12 @@
 package com.example.music.ui
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.border
 import android.app.Activity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +65,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
@@ -133,6 +141,7 @@ fun PlayerScreen(
     var full by rememberSaveable { mutableStateOf(false) }
     var dragging by remember { mutableStateOf<Float?>(null) }
     var sleepDialog by remember { mutableStateOf(false) }
+    var shareMode by remember { mutableStateOf<Int?>(null) }
     var menu by remember { mutableStateOf(false) }
     var offsetDialog by remember { mutableStateOf(false) }
     if (mode == LYRICS) LockScreenEffect(viewModel.lockLyrics, viewModel.keepScreenOn)
@@ -340,9 +349,21 @@ fun PlayerScreen(
                 onOffset = { offsetDialog = true },
                 onAlbum = { current?.let(onAlbum) },
                 onArtist = { current?.let(onArtist) },
-                onPlaylist = { current?.let(onMore) }
+                onPlaylist = { current?.let(onMore) },
+                onShareCard = { shareMode = it }
             )
         }
+    }
+    shareMode?.let { m ->
+        ShareCardScreen(
+            viewModel = viewModel,
+            song = viewModel.songById(id),
+            title = item.mediaMetadata.title?.toString() ?: "",
+            artist = item.mediaMetadata.artist?.toString() ?: "",
+            cover = cover,
+            lyricsMode = m == 1,
+            onClose = { shareMode = null }
+        )
     }
     if (sleepDialog) SleepDialog(viewModel) { sleepDialog = false }
     if (offsetDialog && id != null) OffsetDialog(viewModel, id) { offsetDialog = false }
@@ -395,7 +416,8 @@ private fun SongSheet(
     onOffset: () -> Unit,
     onAlbum: () -> Unit,
     onArtist: () -> Unit,
-    onPlaylist: () -> Unit
+    onPlaylist: () -> Unit,
+    onShareCard: (Int) -> Unit
 ) {
     val context = LocalContext.current
     val none = remember { MutableInteractionSource() }
@@ -493,6 +515,8 @@ private fun SongSheet(
                     .background(Color.White.copy(alpha = 0.08f))
             ) {
                 SheetRow(Icons.Rounded.Lyrics, "Lirik Layar Penuh", badge = "Baru") { run(onFullLyrics) }
+                SheetRow(Icons.Rounded.Share, "Bagikan Kartu Lagu", subtitle = "Gambar dengan latar pilihan") { run { onShareCard(0) } }
+                SheetRow(Icons.Rounded.FormatQuote, "Bagikan Lirik", subtitle = "Pilih baris, latar kustom") { run { onShareCard(1) } }
                 SheetRow(Icons.AutoMirrored.Rounded.QueueMusic, "Antrean Putar") { run(onQueue) }
                 SheetRow(
                     Icons.Rounded.Bedtime,
@@ -762,10 +786,12 @@ private fun FullLyrics(
     background: Brush,
     onClose: () -> Unit
 ) {
-    var black by rememberSaveable { mutableStateOf(true) }
+    // 0 = black, 1 = white, 2 = gradient ball, 3 = blurred album cover
+    var bg by rememberSaveable { mutableIntStateOf(0) }
+    var menu by rememberSaveable { mutableStateOf(false) }
     val activity = LocalContext.current as? Activity
     val view = LocalView.current
-    BackHandler(onBack = onClose)
+    BackHandler { if (menu) menu = false else onClose() }
     DisposableEffect(Unit) {
         val bars = activity?.let { WindowCompat.getInsetsController(it.window, view) }
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -780,28 +806,200 @@ private fun FullLyrics(
             }
         }
     }
+    val tiny = remember(cover) {
+        cover?.let { Bitmap.createScaledBitmap(it, 24, 24, true).asImageBitmap() }
+    }
+    val white = bg == 1
+    val fg = if (white) Color(0xFF111111) else Color.White
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(if (white) Color.White else Color.Black)
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
-        if (!black) GlassBackground(cover, background)
-        LyricsView(
-            viewModel,
-            Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 64.dp)
-        )
+        when (bg) {
+            2 -> Blobs(
+                base = listOf(Color.Black, Color.Black),
+                blobs = listOf(Color(0xFF3A4BFF), Color(0xFFD13CFF), Color(0xFF1FB6A6), Color(0xFFFF5C8A)),
+                strength = 1f
+            )
+            3 -> if (tiny != null) {
+                androidx.compose.foundation.Image(
+                    tiny, null,
+                    Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    alpha = 0.7f,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium
+                )
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+            } else GlassBackground(cover, background)
+        }
+        // On the white background the white lyrics are flipped to dark.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (white) Modifier.invertColors() else Modifier)
+        ) {
+            LyricsView(
+                viewModel,
+                Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 64.dp)
+            )
+        }
         Row(
             Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = { black = !black }) {
-                Text(if (black) "Warna" else "Hitam", color = Color.White.copy(alpha = 0.6f))
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(fg.copy(alpha = 0.14f))
+                    .clickable { menu = !menu },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier
+                        .size(24.dp, 18.dp)
+                        .border(2.dp, fg, androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                )
             }
-            PlayerButton(Icons.Rounded.Close, "Tutup", onClick = onClose)
+            Spacer(Modifier.width(6.dp))
+            PlayerButton(Icons.Rounded.Close, "Tutup", tint = fg, onClick = onClose)
+        }
+        if (menu) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) { menu = false }
+            )
+            Column(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .displayCutoutPadding()
+                    .padding(top = 64.dp, end = 12.dp)
+                    .width(330.dp)
+                    .heightIn(max = 300.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xF2242428))
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    "Lagu sekarang", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 8.dp)
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(50.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.1f))) {
+                        cover?.let {
+                            androidx.compose.foundation.Image(
+                                it.asImageBitmap(), null, Modifier.fillMaxSize(),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            )
+                        }
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(
+                            viewModel.current?.mediaMetadata?.title?.toString() ?: "",
+                            color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
+                        )
+                        Text(
+                            viewModel.current?.mediaMetadata?.artist?.toString() ?: "",
+                            color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1
+                        )
+                    }
+                    PlayerButton(Icons.Rounded.SkipPrevious, "Sebelumnya", 24.dp) { viewModel.previous() }
+                    PlayerButton(
+                        if (viewModel.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        "Putar/Jeda", 28.dp
+                    ) { viewModel.togglePlay() }
+                    PlayerButton(Icons.Rounded.SkipNext, "Berikutnya", 24.dp) { viewModel.next() }
+                }
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                Text(
+                    "PILIHAN WARNA", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 18.dp, top = 12.dp)
+                )
+                Text(
+                    "Warna Latar", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 18.dp, bottom = 6.dp)
+                )
+                BgOption("Hitam", null, bg == 0, { Box(Modifier.fillMaxSize().background(Color.Black)) }) { bg = 0 }
+                BgOption("Putih", null, bg == 1, { Box(Modifier.fillMaxSize().background(Color.White)) }) { bg = 1 }
+                BgOption("Gradient Ball", "Bola Gradien", bg == 2, {
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.linearGradient(listOf(Color(0xFFFF5C8A), Color(0xFFD13CFF), Color(0xFF3A8BFF), Color(0xFF1FD6C6)))
+                        )
+                    )
+                }) { bg = 2 }
+                BgOption("Album Cover", "Blur cover album", bg == 3, {
+                    cover?.let {
+                        androidx.compose.foundation.Image(
+                            it.asImageBitmap(), null, Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                        )
+                    }
+                }, last = true) { bg = 3 }
+            }
         }
     }
 }
+
+@Composable
+private fun BgOption(
+    label: String,
+    subtitle: String?,
+    selected: Boolean,
+    swatch: @Composable () -> Unit,
+    last: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 14.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(46.dp)
+                .clip(if (last) RoundedCornerShape(8.dp) else CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.2f), if (last) RoundedCornerShape(8.dp) else CircleShape)
+        ) { swatch() }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(label, color = Color.White, fontSize = 16.sp)
+            if (subtitle != null) Text(subtitle, color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+        }
+        if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White)
+    }
+}
+
+// Flips white to black and keeps transparency, so white lyrics become dark.
+private fun Modifier.invertColors(): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        val paint = androidx.compose.ui.graphics.Paint().apply {
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                androidx.compose.ui.graphics.ColorMatrix(
+                    floatArrayOf(
+                        -1f, 0f, 0f, 0f, 255f,
+                        0f, -1f, 0f, 0f, 255f,
+                        0f, 0f, -1f, 0f, 255f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            )
+        }
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height), paint)
+            drawContent()
+            canvas.restore()
+        }
+    }
 
 private fun formatTime(millis: Long): String {
     val seconds = millis / 1000
