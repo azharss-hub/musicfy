@@ -24,7 +24,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.DpOffset
+import android.widget.Toast
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -108,6 +115,8 @@ fun ConfirmDelete(songs: List<Song>, onCancel: () -> Unit, onConfirm: () -> Unit
 @Composable
 fun BottomSheetDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val none = remember { MutableInteractionSource() }
+    val nav = rememberNavBarHeight()
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         DarkScope {
             Box(
@@ -119,12 +128,11 @@ fun BottomSheetDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.()
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 640.dp)
+                        .heightIn(max = maxHeight)
                         .background(Color(0xFF222226), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                         .clickable(interactionSource = none, indication = null) {}
-                        .navigationBarsPadding()
                         .verticalScroll(rememberScrollState())
-                        .padding(bottom = 16.dp),
+                        .padding(bottom = nav + 16.dp),
                     content = content
                 )
             }
@@ -205,6 +213,9 @@ fun SongList(
     var sortSheet by remember { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<List<Song>?>(null) }
     var confirm by remember { mutableStateOf<List<Song>?>(null) }
+    var menuFor by remember { mutableStateOf<Long?>(null) }
+    val haptic = LocalHapticFeedback.current
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     val delete = rememberDeleter(viewModel) { selecting = false; selected = emptySet() }
     BackHandler(enabled = selecting) { selecting = false; selected = emptySet() }
 
@@ -236,21 +247,21 @@ fun SongList(
                             selected = if (chosen.size == shown.size) emptySet() else shown.map { it.id }.toSet()
                         }) { Text(if (chosen.size == shown.size) "Batal pilih" else "Pilih semua", color = ink()) }
                         TextButton(onClick = { selecting = false; selected = emptySet() }) {
-                            Text("Selesai", color = ink())
+                            Text("Batal", color = ink())
                         }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp)) {
                         val off = chosen.isEmpty()
                         Chip2(Icons.AutoMirrored.Rounded.PlaylistAdd, "Playlist", off) { pickFor = chosen }
                         Chip2(Icons.Rounded.SkipNext, "Berikutnya", off) {
-                            viewModel.playNextAll(chosen); selecting = false; selected = emptySet()
+                            viewModel.playNextAll(chosen); toast("${chosen.size} lagu diputar berikutnya"); selecting = false; selected = emptySet()
                         }
                         Chip2(Icons.AutoMirrored.Rounded.QueueMusic, "Antrean", off) {
-                            viewModel.addAllToQueue(chosen); selecting = false; selected = emptySet()
+                            viewModel.addAllToQueue(chosen); toast("${chosen.size} lagu masuk antrean"); selecting = false; selected = emptySet()
                         }
                         Chip2(Icons.Rounded.Share, "Bagikan", off) { shareAudio(context, chosen) }
                         Chip2(Icons.Rounded.VisibilityOff, "Sembunyikan", off) {
-                            viewModel.hideAll(chosen); selecting = false; selected = emptySet()
+                            viewModel.hideAll(chosen); toast("${chosen.size} lagu disembunyikan"); selecting = false; selected = emptySet()
                         }
                         Chip2(Icons.Rounded.Delete, "Hapus", off, danger = true) { confirm = chosen }
                     }
@@ -303,46 +314,70 @@ fun SongList(
         }
         itemsIndexed(shown, key = { _, song -> song.id }) { index, song ->
             val isSelected = song.id in selected
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(
-                        onClick = {
-                            if (selecting) {
-                                selected = if (isSelected) selected - song.id else selected + song.id
-                            } else viewModel.play(shown, index)
-                        },
-                        onLongClick = {
-                            selecting = true
-                            selected = selected + song.id
-                        }
-                    )
-            ) {
-                Row(
-                    Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Artwork(rememberArtwork(song.uri, 160), Modifier.size(48.dp), corner = 8.dp)
-                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        SongText(song.title, song.artist)
-                    }
-                    if (selecting) {
-                        Icon(
-                            if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                            null,
-                            tint = if (isSelected) Color(0xFF0A84FF) else ink().copy(alpha = 0.4f),
-                            modifier = Modifier.padding(12.dp).size(24.dp)
+            Box {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {
+                                if (selecting) {
+                                    selected = if (isSelected) selected - song.id else selected + song.id
+                                } else viewModel.play(shown, index)
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (selecting) selected = selected + song.id else menuFor = song.id
+                            }
                         )
-                    } else {
-                        IconButton(onClick = { onMore(song) }) {
-                            Icon(Icons.Rounded.MoreHoriz, "Menu", tint = ink())
+                ) {
+                    Row(
+                        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp).heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Artwork(rememberArtwork(song.uri, 160), Modifier.size(48.dp), corner = 8.dp)
+                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                            SongText(song.title, song.artist)
+                        }
+                        if (selecting) {
+                            Icon(
+                                if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                null,
+                                tint = if (isSelected) Color(0xFF0A84FF) else ink().copy(alpha = 0.4f),
+                                modifier = Modifier.size(26.dp)
+                            )
                         }
                     }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 82.dp, end = 20.dp),
+                        color = ink().copy(alpha = 0.08f)
+                    )
                 }
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 82.dp, end = 20.dp),
-                    color = ink().copy(alpha = 0.08f)
-                )
+                DropdownMenu(
+                    expanded = menuFor == song.id,
+                    onDismissRequest = { menuFor = null },
+                    offset = DpOffset(150.dp, (-30).dp),
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = Color(0xFF2A2A2D)
+                ) {
+                    @Composable
+                    fun item(icon: ImageVector, label: String, danger: Boolean = false, action: () -> Unit) {
+                        val tint = if (danger) DangerRed else Color.White
+                        DropdownMenuItem(
+                            text = { Text(label, color = tint, fontSize = 16.sp) },
+                            leadingIcon = { Icon(icon, null, tint = tint) },
+                            onClick = { menuFor = null; action() }
+                        )
+                    }
+                    item(Icons.Rounded.Checklist, "Pilih lagu") { selecting = true; selected = selected + song.id }
+                    item(Icons.Rounded.SwapVert, "Urutkan lagu berdasarkan") { sortSheet = true }
+                    item(Icons.AutoMirrored.Rounded.PlaylistAdd, "Masukkan ke playlist") { pickFor = listOf(song) }
+                    item(Icons.Rounded.SkipNext, "Putar berikutnya") {
+                        viewModel.playNext(song); toast("Diputar berikutnya")
+                    }
+                    item(Icons.Rounded.Delete, "Hapus dari daftar", danger = true) { confirm = listOf(song) }
+                    item(Icons.Rounded.Share, "Bagikan") { shareAudio(context, listOf(song)) }
+                    item(Icons.Rounded.MoreHoriz, "Opsi lainnya") { onMore(song) }
+                }
             }
         }
     }
@@ -418,7 +453,7 @@ fun SongList(
             ) {
                 viewModel.playlists.forEach { p ->
                     SheetItem(Icons.AutoMirrored.Rounded.QueueMusic, p.name, "${p.songIds.size} lagu") {
-                        viewModel.addAllToPlaylist(p.id, target); finish()
+                        viewModel.addAllToPlaylist(p.id, target); toast("${target.size} lagu masuk ${p.name}"); finish()
                     }
                 }
                 TextField(
@@ -438,7 +473,7 @@ fun SongList(
                 )
                 if (name.isNotBlank()) {
                     SheetItem(Icons.Rounded.Add, "Buat \"${name.trim()}\"", null) {
-                        viewModel.createPlaylistWith(name, target); finish()
+                        viewModel.createPlaylistWith(name, target); toast("Playlist dibuat"); finish()
                     }
                 }
             }
