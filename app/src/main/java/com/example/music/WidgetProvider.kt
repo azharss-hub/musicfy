@@ -13,8 +13,10 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
@@ -27,6 +29,20 @@ class WidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val store = PlaybackStore(context)
         render(context, store.lastTitle, store.lastArtist, false, null)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        manager: AppWidgetManager,
+        id: Int,
+        options: Bundle
+    ) {
+        val last = state
+        if (last != null) {
+            render(context, last.title, last.artist, last.playing, last.art)
+        } else {
+            onUpdate(context, manager, intArrayOf(id))
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -64,6 +80,14 @@ class WidgetProvider : AppWidgetProvider() {
         private const val NEXT = "com.example.music.widget.NEXT"
         private const val PREVIOUS = "com.example.music.widget.PREVIOUS"
 
+        private class State(
+            val title: String,
+            val artist: String,
+            val playing: Boolean,
+            val art: Bitmap?
+        )
+
+        private var state: State? = null
         private var position = 0L
         private var duration = 0L
 
@@ -74,6 +98,7 @@ class WidgetProvider : AppWidgetProvider() {
             playing: Boolean,
             art: Bitmap?
         ) {
+            state = State(title, artist, playing, art)
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, WidgetProvider::class.java))
             if (ids.isEmpty()) return
@@ -85,38 +110,59 @@ class WidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
 
-            val views = RemoteViews(context.packageName, R.layout.widget_lumina)
-            views.setTextViewText(R.id.widget_title, title)
-            views.setTextViewText(R.id.widget_artist, artist)
-            views.setImageViewBitmap(R.id.widget_cover, cover(art))
-            views.setImageViewResource(
-                R.id.widget_play,
-                if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play
-            )
-            bindProgress(views)
-            views.setOnClickPendingIntent(R.id.widget_previous, action(PREVIOUS))
-            views.setOnClickPendingIntent(R.id.widget_play, action(PLAY))
-            views.setOnClickPendingIntent(R.id.widget_next, action(NEXT))
+            for (id in ids) {
+                val views = viewsFor(context, manager, id)
+                views.setTextViewText(R.id.widget_title, title)
+                views.setTextViewText(R.id.widget_artist, artist)
+                views.setImageViewBitmap(R.id.widget_cover, cover(art))
+                views.setImageViewResource(
+                    R.id.widget_play,
+                    if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play
+                )
+                bindProgress(views)
+                views.setOnClickPendingIntent(R.id.widget_previous, action(PREVIOUS))
+                views.setOnClickPendingIntent(R.id.widget_play, action(PLAY))
+                views.setOnClickPendingIntent(R.id.widget_next, action(NEXT))
 
-            val send = Intent(Intent.ACTION_SEND)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, "$title - $artist")
-            val share = PendingIntent.getActivity(
-                context,
-                1,
-                Intent.createChooser(send, "Bagikan lagu"),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
-            views.setOnClickPendingIntent(R.id.widget_share, share)
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "$title - $artist")
+                val share = PendingIntent.getActivity(
+                    context,
+                    1,
+                    Intent.createChooser(send, "Bagikan lagu"),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                views.setOnClickPendingIntent(R.id.widget_share, share)
 
-            val openApp = PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_root, openApp)
-            manager.updateAppWidget(ids, views)
+                val openApp = PendingIntent.getActivity(
+                    context,
+                    0,
+                    Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_root, openApp)
+                manager.updateAppWidget(id, views)
+            }
+        }
+
+        private fun viewsFor(context: Context, manager: AppWidgetManager, id: Int): RemoteViews {
+            val options = manager.getAppWidgetOptions(id)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
+            val layout = when {
+                height < 110 -> R.layout.widget_lumina_small
+                width < 250 -> R.layout.widget_lumina_tall
+                else -> R.layout.widget_lumina
+            }
+            val views = RemoteViews(context.packageName, layout)
+            if (layout == R.layout.widget_lumina_small) {
+                views.setViewVisibility(
+                    R.id.widget_cover,
+                    if (width >= 220) View.VISIBLE else View.GONE
+                )
+            }
+            return views
         }
 
         /** Panggil tiap detik dari PlaybackService. */
@@ -128,9 +174,11 @@ class WidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, WidgetProvider::class.java))
             if (ids.isEmpty()) return
-            val views = RemoteViews(context.packageName, R.layout.widget_lumina)
-            bindProgress(views)
-            manager.partiallyUpdateAppWidget(ids, views)
+            for (id in ids) {
+                val views = viewsFor(context, manager, id)
+                bindProgress(views)
+                manager.partiallyUpdateAppWidget(id, views)
+            }
         }
 
         private fun bindProgress(views: RemoteViews) {
