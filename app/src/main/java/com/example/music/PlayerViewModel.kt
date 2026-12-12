@@ -2,7 +2,11 @@ package com.example.music
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.os.Bundle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -92,8 +96,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         future.addListener({
-            if (!future.isCancelled) {
-                val player = future.get()
+            val player = runCatching { future.get() }.getOrNull()
+            if (player != null) {
                 controller = player
                 player.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) {
@@ -334,6 +338,82 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         savePlaylists(playlists.map {
             if (it.id == playlistId) it.copy(songIds = updated) else it
         })
+    }
+
+    // Adds every music folder that lives inside the folder picked in the system picker.
+    fun addFolderFromTree(tree: Uri) {
+        val rel = runCatching {
+            DocumentsContract.getTreeDocumentId(tree).substringAfter(':', "").trim('/')
+        }.getOrDefault("")
+        val all = allSongs.map { it.folder }.distinct()
+        val matches = if (rel.isEmpty()) all else all.filter {
+            val f = it.trimEnd('/')
+            f.endsWith("/$rel") || f.contains("/$rel/")
+        }
+        if (matches.isEmpty()) {
+            notice = "Belum ada lagu di folder itu. Coba Scan ulang musik di Tentang."
+            return
+        }
+        selectedFolders = selectedFolders + matches
+        store.saveFolders(selectedFolders)
+        notice = "${matches.size} folder ditambahkan"
+    }
+
+    fun clearFolders() {
+        selectedFolders = emptySet()
+        store.saveFolders(selectedFolders)
+    }
+
+    // Android 11+: the system asks the person to confirm before files are deleted.
+    fun deleteRequest(list: List<Song>): IntentSender? {
+        if (Build.VERSION.SDK_INT < 30 || list.isEmpty()) return null
+        return runCatching {
+            MediaStore.createDeleteRequest(
+                getApplication<Application>().contentResolver, list.map { it.uri }
+            ).intentSender
+        }.getOrNull()
+    }
+
+    // Android 10 and older: delete directly when the system allows it.
+    fun deleteDirect(list: List<Song>) {
+        val resolver = getApplication<Application>().contentResolver
+        var failed = 0
+        list.forEach { song ->
+            val ok = runCatching { resolver.delete(song.uri, null, null) > 0 }.getOrDefault(false)
+            if (!ok) failed++
+        }
+        loadSongs()
+        notice = if (failed == 0) "${list.size} lagu dihapus" else "$failed lagu gagal dihapus"
+    }
+
+    fun afterDelete(count: Int) {
+        loadSongs()
+        notice = "$count lagu dihapus"
+    }
+
+    fun playNextAll(list: List<Song>) {
+        if (list.isEmpty()) return
+        if ((controller?.mediaItemCount ?: 0) == 0) play(list, 0)
+        else list.asReversed().forEach { playNext(it) }
+    }
+
+    fun addAllToQueue(list: List<Song>) {
+        if (list.isEmpty()) return
+        if ((controller?.mediaItemCount ?: 0) == 0) play(list, 0)
+        else list.forEach { addToQueue(it) }
+    }
+
+    fun hideAll(list: List<Song>) = list.forEach { settings.hide(it.id) }
+
+    fun addAllToPlaylist(playlistId: Long, list: List<Song>) {
+        savePlaylists(playlists.map { p ->
+            if (p.id == playlistId) p.copy(songIds = p.songIds + list.map { it.id }.filter { it !in p.songIds })
+            else p
+        })
+    }
+
+    fun createPlaylistWith(name: String, list: List<Song>) {
+        savePlaylists(playlists + Playlist(System.currentTimeMillis(), name.trim(), list.map { it.id }))
     }
 
     fun toggleFolder(folder: String) {
