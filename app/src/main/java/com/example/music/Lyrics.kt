@@ -14,13 +14,17 @@ object Lyrics {
     private val wordTag = Regex("""<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""")
     private val offsetTag = Regex("""\[offset:\s*([+-]?\d+)\]""", RegexOption.IGNORE_CASE)
 
-    fun load(context: Context, folder: Uri, song: Song): List<LyricLine> {
-        val files = index(context, folder)
-        val names = listOf(
-            song.fileName.substringBeforeLast('.'),
-            "${song.artist} - ${song.title}",
-            song.title
-        )
+    fun load(context: Context, folder: Uri, song: Song): List<LyricLine> =
+    load(context, folder, song.fileName, song.artist, song.title)
+
+fun load(context: Context, folder: Uri, fileName: String,
+         artist: String, title: String): List<LyricLine> {
+    val files = index(context, folder)
+    val names = listOf(
+        fileName.substringBeforeLast('.'),
+        "$artist - $title",
+        title
+    )
         val file = names.firstNotNullOfOrNull { files[it.trim().lowercase()] }
             ?: return emptyList()
         val text = context.contentResolver.openInputStream(file)
