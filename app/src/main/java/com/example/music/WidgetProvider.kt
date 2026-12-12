@@ -7,6 +7,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
 import android.widget.RemoteViews
@@ -14,6 +20,8 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import kotlin.math.abs
+import kotlin.math.sin
 
 class WidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -56,6 +64,9 @@ class WidgetProvider : AppWidgetProvider() {
         private const val NEXT = "com.example.music.widget.NEXT"
         private const val PREVIOUS = "com.example.music.widget.PREVIOUS"
 
+        private var position = 0L
+        private var duration = 0L
+
         fun render(
             context: Context,
             title: String,
@@ -77,19 +88,27 @@ class WidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_lumina)
             views.setTextViewText(R.id.widget_title, title)
             views.setTextViewText(R.id.widget_artist, artist)
-            if (art != null) {
-                views.setImageViewBitmap(R.id.widget_cover, art)
-            } else {
-                views.setImageViewResource(R.id.widget_cover, android.R.drawable.ic_media_play)
-            }
+            views.setImageViewBitmap(R.id.widget_cover, cover(art))
             views.setImageViewResource(
                 R.id.widget_play,
-                if (playing) android.R.drawable.ic_media_pause
-                else android.R.drawable.ic_media_play
+                if (playing) R.drawable.ic_w_pause else R.drawable.ic_w_play
             )
+            bindProgress(views)
             views.setOnClickPendingIntent(R.id.widget_previous, action(PREVIOUS))
             views.setOnClickPendingIntent(R.id.widget_play, action(PLAY))
             views.setOnClickPendingIntent(R.id.widget_next, action(NEXT))
+
+            val send = Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "$title - $artist")
+            val share = PendingIntent.getActivity(
+                context,
+                1,
+                Intent.createChooser(send, "Bagikan lagu"),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            views.setOnClickPendingIntent(R.id.widget_share, share)
+
             val openApp = PendingIntent.getActivity(
                 context,
                 0,
@@ -98,6 +117,76 @@ class WidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, openApp)
             manager.updateAppWidget(ids, views)
+        }
+
+        /** Panggil tiap detik dari PlaybackService. */
+        fun updateProgress(context: Context, positionMs: Long, durationMs: Long) {
+            val newDuration = durationMs.coerceAtLeast(0L)
+            if (positionMs / 1000 == position / 1000 && newDuration == duration) return
+            position = positionMs
+            duration = newDuration
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, WidgetProvider::class.java))
+            if (ids.isEmpty()) return
+            val views = RemoteViews(context.packageName, R.layout.widget_lumina)
+            bindProgress(views)
+            manager.partiallyUpdateAppWidget(ids, views)
+        }
+
+        private fun bindProgress(views: RemoteViews) {
+            views.setTextViewText(R.id.widget_elapsed, time(position))
+            views.setTextViewText(R.id.widget_duration, time(duration))
+            val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+            views.setImageViewBitmap(R.id.widget_progress, bar(fraction))
+        }
+
+        private fun time(ms: Long): String {
+            val s = ms / 1000
+            return "%d:%02d".format(s / 60, s % 60)
+        }
+
+        private fun bar(fraction: Float): Bitmap {
+            val bmp = Bitmap.createBitmap(600, 36, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val x = 18f + 564f * fraction
+            paint.color = 0x55FFFFFF
+            canvas.drawRoundRect(0f, 13f, 600f, 23f, 5f, 5f, paint)
+            paint.color = Color.WHITE
+            canvas.drawRoundRect(0f, 13f, x, 23f, 5f, 5f, paint)
+            canvas.drawCircle(x, 18f, 18f, paint)
+            return bmp
+        }
+
+        private fun cover(art: Bitmap?): Bitmap {
+            val size = 256
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            if (art != null) {
+                val src = if (art.config == Bitmap.Config.HARDWARE) {
+                    art.copy(Bitmap.Config.ARGB_8888, false)
+                } else art
+                val scale = size.toFloat() / minOf(src.width, src.height)
+                val matrix = Matrix()
+                matrix.setScale(scale, scale)
+                matrix.postTranslate((size - src.width * scale) / 2, (size - src.height * scale) / 2)
+                paint.shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    .apply { setLocalMatrix(matrix) }
+                canvas.drawRoundRect(0f, 0f, 256f, 256f, 32f, 32f, paint)
+            } else {
+                paint.color = 0xFF10161A.toInt()
+                canvas.drawRoundRect(0f, 0f, 256f, 256f, 32f, 32f, paint)
+                paint.color = Color.WHITE
+                paint.strokeWidth = 4f
+                paint.strokeCap = Paint.Cap.ROUND
+                for (i in 0..31) {
+                    val x = 8f + i * 7.7f
+                    val h = 4f + 36f * abs(sin(i * 0.2f))
+                    canvas.drawLine(x, 128f - h, x, 128f + h, paint)
+                }
+            }
+            return out
         }
     }
 }
