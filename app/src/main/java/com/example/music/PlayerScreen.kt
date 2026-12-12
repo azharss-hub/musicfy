@@ -514,9 +514,7 @@ private fun SongSheet(
                     .clip(RoundedCornerShape(16.dp))
                     .background(Color.White.copy(alpha = 0.08f))
             ) {
-                SheetRow(Icons.Rounded.Lyrics, "Lirik Layar Penuh", badge = "Baru") { run(onFullLyrics) }
-                SheetRow(Icons.Rounded.Share, "Bagikan Kartu Lagu", subtitle = "Gambar dengan latar pilihan") { run { onShareCard(0) } }
-                SheetRow(Icons.Rounded.FormatQuote, "Bagikan Lirik", subtitle = "Pilih baris, latar kustom") { run { onShareCard(1) } }
+                SheetRow(Icons.Rounded.Lyrics, "Lirik Layar Penuh") { run(onFullLyrics) }
                 SheetRow(Icons.AutoMirrored.Rounded.QueueMusic, "Antrean Putar") { run(onQueue) }
                 SheetRow(
                     Icons.Rounded.Bedtime,
@@ -527,6 +525,8 @@ private fun SongSheet(
                 SheetRow(Icons.Rounded.Person, "Lihat Artis") { run(onArtist) }
                 SheetRow(Icons.AutoMirrored.Rounded.PlaylistAdd, "Tambah ke Playlist") { run(onPlaylist) }
                 SheetRow(Icons.Rounded.Schedule, "Geser Waktu Lirik") { run(onOffset) }
+                SheetRow(Icons.Rounded.Share, "Bagikan Kartu Lagu", subtitle = "Gambar dengan latar pilihan") { run { onShareCard(0) } }
+                SheetRow(Icons.Rounded.FormatQuote, "Bagikan Lirik", subtitle = "Pilih baris, latar kustom") { run { onShareCard(1) } }
                 SheetRow(Icons.Rounded.VisibilityOff, "Sembunyikan Lagu", last = true) {
                     run { song?.let { viewModel.hideSong(it.id) } }
                 }
