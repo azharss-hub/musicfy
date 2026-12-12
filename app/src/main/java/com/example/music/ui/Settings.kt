@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.music.CrashLog
 import com.example.music.PlayerViewModel
 import kotlin.math.roundToInt
 
@@ -68,6 +70,7 @@ fun SettingsScreen(
     var page by remember { mutableIntStateOf(0) }
     var confirmReset by remember { mutableStateOf(false) }
     var folderDialog by remember { mutableStateOf(false) }
+    var crashDialog by remember { mutableStateOf(false) }
     fun back() {
         when (page) {
             0 -> onClose()
@@ -250,6 +253,12 @@ fun SettingsScreen(
                                     InfoRow("Jumlah lagu", "${viewModel.songs.size} tampil dari ${viewModel.totalSongs}")
                                     Divider2()
                                     ActionRow("Scan ulang musik", "Cari lagu baru di HP") { viewModel.loadSongs(announce = true) }
+                                    Divider2()
+                                    ActionRow(
+                                        "Laporan crash terakhir",
+                                        if (CrashLog.last(context) == null) "Belum ada crash"
+                                        else "Ada laporan. Ketuk untuk melihat, menyalin atau membagikan"
+                                    ) { crashDialog = true }
                                 }
                             }
                         }
@@ -265,6 +274,45 @@ fun SettingsScreen(
                     onClick = viewModel::dismissNotice,
                     modifier = Modifier.align(Alignment.End)
                 ) { Text("OK", color = ink()) }
+            }
+        }
+        if (crashDialog) {
+            val report = CrashLog.last(context)
+            GlassDialog({ crashDialog = false }) {
+                Text("Laporan crash", color = ink(), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                if (report == null) {
+                    Text("Belum ada crash yang tercatat.", color = ink().copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 12.dp))
+                } else {
+                    Text(
+                        "File .txt juga tersimpan di folder Download/Lumina.",
+                        color = ink().copy(alpha = 0.6f), fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                    )
+                    Text(
+                        report, color = ink(), fontSize = 10.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        modifier = Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())
+                    )
+                }
+                Row(Modifier.align(Alignment.End).padding(top = 8.dp)) {
+                    if (report != null) {
+                        TextButton(onClick = {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, report)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Kirim laporan"))
+                        }) { Text("Bagikan", color = ink()) }
+                        TextButton(onClick = {
+                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("crash", report))
+                        }) { Text("Salin", color = ink()) }
+                        TextButton(onClick = { CrashLog.clear(context); crashDialog = false }) {
+                            Text("Hapus", color = ink().copy(alpha = 0.7f))
+                        }
+                    }
+                    TextButton(onClick = { crashDialog = false }) { Text("Tutup", color = ink()) }
+                }
             }
         }
         if (folderDialog) {
