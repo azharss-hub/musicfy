@@ -34,17 +34,22 @@ class MainActivity : ComponentActivity() {
         splash.setKeepOnScreenCondition { keep }
         Handler(Looper.getMainLooper()).postDelayed({ keep = false }, 700)
         splash.setOnExitAnimationListener { provider ->
-            provider.iconView.animate()
-                .scaleX(1.3f).scaleY(1.3f).alpha(0f)
-                .setDuration(400)
-                .setInterpolator(AccelerateInterpolator())
-                .start()
-            provider.view.animate()
-                .alpha(0f)
-                .setDuration(450)
-                .withEndAction { provider.remove() }
-                .start()
-        }
+    val icon = try {
+        provider.iconView
+    } catch (e: NullPointerException) {
+        null
+    }
+    icon?.animate()
+        ?.scaleX(1.3f)?.scaleY(1.3f)?.alpha(0f)
+        ?.setDuration(400)
+        ?.setInterpolator(AccelerateInterpolator())
+        ?.start()
+    provider.view.animate()
+        .alpha(0f)
+        .setDuration(450)
+        .withEndAction { provider.remove() }
+        .start()
+}
         CrashLog.install(application)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
