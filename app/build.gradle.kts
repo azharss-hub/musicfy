@@ -18,9 +18,9 @@ android {
     signingConfigs {
         getByName("debug") {
             storeFile = file("music.keystore")
-            storePassword = "mymusic123"
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
             keyAlias = "mymusic"
-            keyPassword = "mymusic123"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
         }
     }
     buildFeatures { compose = true }
