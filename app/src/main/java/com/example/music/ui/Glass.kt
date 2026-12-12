@@ -1,6 +1,12 @@
 package com.example.music.ui
 
 import android.graphics.Bitmap
+import com.example.music.LuminaLightColors
+import com.example.music.LuminaColors
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.Image
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Canvas
@@ -29,7 +35,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 
 // The look chosen in Setelan: background theme and glass strength.
-data class Look(val theme: Int = 0, val glass: Float = 1f)
+data class Look(val theme: Int = 0, val glass: Float = 1f) {
+    // Light themes use dark text.
+    val light: Boolean get() = theme == 3 || theme == 6
+}
 
 val LocalLook = compositionLocalOf { Look() }
 
@@ -40,6 +49,18 @@ fun Modifier.liquidGlass(shape: Shape): Modifier = composed {
             .clip(shape)
             .background(Color(0xFF1C1C1E))
             .border(1.dp, Color.White.copy(alpha = 0.07f), shape)
+    }
+    if (look.theme == 6) {
+        return@composed this
+            .clip(shape)
+            .background(Color(0xFFF2F2F7))
+            .border(1.dp, Color.Black.copy(alpha = 0.05f), shape)
+    }
+    if (look.theme == 3) {
+        return@composed this
+            .clip(shape)
+            .background(Color.White.copy(alpha = (0.6f * look.glass).coerceIn(0.2f, 0.9f)))
+            .border(1.dp, Color.Black.copy(alpha = 0.07f), shape)
     }
     val strength = look.glass
     fun a(value: Float) = (value * strength).coerceIn(0f, 1f)
@@ -74,8 +95,8 @@ fun GlassBackground(cover: Bitmap?, brush: Brush) {
         1 -> Box(Modifier.fillMaxSize().background(Color.Black))
         2 -> Box(Modifier.fillMaxSize().background(Color(0xFF1C1C1E)))
         3 -> Blobs(
-            base = listOf(Color(0xFF5E8BFF), Color(0xFF9B6BFF)),
-            blobs = listOf(Color(0xFFFF8FD0), Color(0xFF6FE7FF), Color(0xFFFFC27A), Color(0xFFB78CFF)),
+            base = listOf(Color(0xFFFFFFFF), Color(0xFFF6F8FB)),
+            blobs = listOf(Color(0xFF7FDDD3), Color(0xFF9CC9FF), Color(0xFFB5F0C8), Color(0xFFD6C6FF)),
             strength = look.glass
         )
         4 -> Blobs(
@@ -84,6 +105,7 @@ fun GlassBackground(cover: Bitmap?, brush: Brush) {
             strength = look.glass * 0.7f
         )
         5 -> Box(Modifier.fillMaxSize().background(Color.Black))
+        6 -> Box(Modifier.fillMaxSize().background(Color.White))
         else -> {
             val soft = remember(cover) {
                 cover?.let {
@@ -110,7 +132,7 @@ fun GlassBackground(cover: Bitmap?, brush: Brush) {
 
 // Soft color blobs that drift slowly and fade in and out behind everything.
 @Composable
-private fun Blobs(base: List<Color>, blobs: List<Color>, strength: Float) {
+internal fun Blobs(base: List<Color>, blobs: List<Color>, strength: Float) {
     val transition = rememberInfiniteTransition(label = "blobs")
     val homes = listOf(Offset(0.2f, 0.2f), Offset(0.8f, 0.35f), Offset(0.3f, 0.75f), Offset(0.85f, 0.85f))
     val xs = blobs.indices.map { i ->
@@ -154,5 +176,29 @@ private fun Blobs(base: List<Color>, blobs: List<Color>, strength: Float) {
                 )
             }
         }
+    }
+}
+
+// Text and icon color: dark on light themes, white otherwise.
+@Composable
+fun ink(): Color = if (LocalLook.current.light) Color(0xFF111111) else Color.White
+
+// Runs content with the dark look, for screens that always sit on a dark background.
+@Composable
+fun DarkScope(content: @Composable () -> Unit) {
+    val look = LocalLook.current
+    if (look.light) {
+        CompositionLocalProvider(LocalLook provides look.copy(theme = 0)) {
+            LuminaTheme(light = false, content = content)
+        }
+    } else {
+        content()
+    }
+}
+
+@Composable
+fun LuminaTheme(light: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (light) LuminaLightColors else LuminaColors) {
+        ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = LuminaFont), content)
     }
 }
